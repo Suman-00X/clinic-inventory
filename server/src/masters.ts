@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { allow, allowAny, requireAuth } from './auth.ts';
+import { allow, requireAuth } from './auth.ts';
 import { many, one, pool, tx } from './db.ts';
 import { config } from './config.ts';
 import { HttpError, audit, parseRange, today, type DateRange, zId, zName, zQty, zText } from './lib.ts';
@@ -77,21 +77,6 @@ mastersRouter.get('/products/:id', async (req, res) => {
   res.json({ product, history });
 });
 
-/* ---- price alerts: bought for more or less than the time before ---- */
-mastersRouter.get('/alerts', allow('alerts'), async (req, res) => {
-  const { from, to } = parseRange(req.query);
-  const f = z.object({ change: z.enum(['higher', 'lower']).optional(), material: zId.optional(), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
-  const rows = await many(
-    pool,
-    `SELECT p.*, m.name AS material, m.unit, s.name AS supplier FROM price_history p JOIN materials m ON m.id = p.material_id JOIN suppliers s ON s.id = p.supplier_id
-      WHERE p.price <> p.previous AND ($1::date IS NULL OR p.day >= $1) AND ($2::date IS NULL OR p.day <= $2)
-        AND ($3::text IS NULL OR ($3 = 'higher') = (p.price > p.previous)) AND ($4::bigint IS NULL OR p.material_id = $4)
-      ORDER BY p.day DESC, p.serial DESC LIMIT 51 OFFSET $5`,
-    [from ?? null, to ?? null, f.change ?? null, f.material ?? null, f.offset],
-  );
-  res.json({ items: rows.slice(0, 50), more: rows.length > 50 });
-});
-
 /* ---- suppliers, with what was bought, paid and is still due ---- */
 /** Dates limit purchased and paid; due is always the full balance today. */
 export const supplierDues = (range: DateRange = {}) =>
@@ -104,7 +89,7 @@ export const supplierDues = (range: DateRange = {}) =>
       ORDER BY due DESC, s.name`,
     [range.from ?? '-infinity', range.to ?? 'infinity'],
   );
-mastersRouter.get('/suppliers', allow('lists'), async (req, res) => void res.json(await supplierDues(parseRange(req.query))));
+mastersRouter.get('/suppliers', allow('view'), async (req, res) => void res.json(await supplierDues(parseRange(req.query))));
 
 /* ---- create / edit ---- */
 const zCategory = z.object({
@@ -154,9 +139,18 @@ function crud(table: 'categories' | 'materials' | 'suppliers' | 'use_reasons', p
       return row;
     });
   };
-  mastersRouter.post(`/${path}`, allowAny(create, 'lists'), async (req, res) => void res.status(201).json(await write(req.user.id, null, req.body)));
-  mastersRouter.put(`/${path}/:id`, allow('lists'), async (req, res) =>
+  mastersRouter.post(`/${path}`, allow(create), async (req, res) => void res.status(201).json(await write(req.user.id, null, req.body)));
+  mastersRouter.put(`/${path}/:id`, allow('edit'), async (req, res) =>
     void res.json(await write(req.user.id, zId.parse(req.params.id), req.body)));
+  // The database refuses if anything refers to it, so only unused ones can go.
+  mastersRouter.delete(`/${path}/:id`, allow('delete'), async (req, res) => {
+    await tx(async (db) => {
+      const row = await one(db, `DELETE FROM ${table} WHERE id = $1 RETURNING *`, [zId.parse(req.params.id)]);
+      if (!row) throw new HttpError(404, 'Not found');
+      await audit(db, req.user.id, `${table}.delete`, row);
+    });
+    res.json({ ok: true });
+  });
 }
 crud('categories', 'categories', zCategory, 'purchase');
 crud('materials', 'materials', zMaterial, 'purchase');

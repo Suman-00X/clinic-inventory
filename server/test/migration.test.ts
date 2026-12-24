@@ -61,5 +61,17 @@ test('old purchases, expenses, payments and stock entries become bills and uses,
   await db.query(`INSERT INTO users (username, name, role, password_hash) VALUES ('m', 'M', 'manager', 'x'), ('v', 'V', 'viewer', 'x')`);
   await db.query(await sql('003_permissions.sql'));
   assert.deepEqual((await db.query('SELECT permissions FROM users ORDER BY id')).rows.map((r) => r.permissions), [['admin'], ['purchase', 'use', 'export'], []]);
+  await db.query(`UPDATE users SET permissions = '{lists}' WHERE username = 'v'`);
+  const spent = `SELECT sum(net_amount)::int AS n, count(*)::int AS c FROM entries`;
+  const before = (await db.query(spent)).rows;
+  await db.query('BEGIN');
+  await db.query(await sql('004_fewer_categories_and_alerts.sql'));
+  await db.query('COMMIT');
+  assert.deepEqual((await db.query(spent)).rows, before);
+  assert.deepEqual((await db.query('SELECT name FROM categories ORDER BY stocked DESC, name')).rows.map((r) => r.name),
+    ['Consumables', 'Medicines', 'Office & equipment', 'Medicines (not in inventory)', 'Other expenses', 'Rent & bills', 'Repairs']);
+  const rent = (await db.query('SELECT c.name, e.item FROM entries e JOIN categories c ON c.id = e.category_id WHERE serial = 8')).rows;
+  assert.deepEqual(rent, [{ name: 'Rent & bills', item: 'Rent' }]);
+  assert.deepEqual((await db.query(`SELECT permissions FROM users WHERE username = 'v'`)).rows[0].permissions, ['view', 'edit']);
   await assert.rejects(db.query('UPDATE entries SET amount = 1'), /permanent/);
 });

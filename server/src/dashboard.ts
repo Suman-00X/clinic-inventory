@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { allow, requireAuth, requireCan } from './auth.ts';
+import { allow, can, requireAuth, requireCan } from './auth.ts';
 import { many, one, pool } from './db.ts';
 import { HttpError, ORDER_ERROR, inOrder, parseRange, today, zDate } from './lib.ts';
 import { stockList, supplierDues } from './masters.ts';
@@ -46,7 +46,7 @@ dashboardRouter.get('/dashboard', async (req, res) => {
   const now = today();
   const { period, range, previous, buckets } = choosePeriod(req.query, now);
 
-  const [current, before, trend, byCategory, used, stock, bills, expiring] = await Promise.all([
+  const [current, before, trend, byCategory, used, stock, bills, toPay, expiring] = await Promise.all([
     totals(range.from, range.to),
     totals(previous.from, previous.to),
     many(
@@ -73,6 +73,16 @@ dashboardRouter.get('/dashboard', async (req, res) => {
     ),
     stockList(),
     one(pool, 'SELECT coalesce(sum(due), 0) AS due, count(*) FILTER (WHERE due > 0) AS unpaid FROM bill_totals', []),
+    // Whoever pays sees every unpaid bill; whoever buys sees the ones they added.
+    can(req.user, 'pay') || can(req.user, 'purchase')
+      ? many(
+          pool,
+          `SELECT b.id, b.bill_date, b.reference, b.serial, b.due, s.name AS supplier, coalesce(e.item, m.name) AS item, u.name AS by, sum(b.due) OVER () AS total, count(*) OVER () AS bills
+             FROM bill_totals b JOIN entries e ON e.serial = b.serial JOIN users u ON u.id = b.created_by LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = b.supplier_id
+            WHERE b.due > 0 AND ($1::bigint IS NULL OR b.created_by = $1) ORDER BY b.bill_date, b.serial LIMIT 3`,
+          [can(req.user, 'pay') ? null : req.user.id],
+        )
+      : [],
     many(
       pool,
       `SELECT l.id, m.id AS material_id, m.name, m.unit, l.batch_no, l.expiry, l.on_hand FROM lots l JOIN materials m ON m.id = l.material_id
@@ -85,6 +95,7 @@ dashboardRouter.get('/dashboard', async (req, res) => {
     today: now, period, range, previous, totals: current, before,
     trend: buckets.map((b, i) => ({ ...b, stocked: trend[i].stocked, other: trend[i].other })),
     byCategory, used, expiring, bills,
+    toPay: { total: toPay[0]?.total ?? 0, bills: toPay[0]?.bills ?? 0, items: toPay },
     stockValue: stock.reduce((s, m) => s + m.value, 0),
     // Expired stock can't be used, so it doesn't count towards the level.
     lowStock: stock.filter((m) => m.active && m.min_stock > 0 && m.on_hand - m.expired <= m.min_stock),
@@ -141,7 +152,7 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
       rows.map((b) => [b.bill_date, b.serial, b.supplier, b.reference, b.amount / 100, b.paid_amount / 100, b.due / 100, b.paid_on, b.paid_mode, b.paid_note, b.paid_on ? (b.paid_proof_id ? 'Yes' : 'No') : null]),
     );
   } else if (req.params.what === 'suppliers') {
-    requireCan(req.user, 'lists');
+    requireCan(req.user, 'view');
     out = csv(
       ['Supplier', 'Phone', 'GSTIN', ...(dated ? ['Purchased during dates (Rs)', 'Paid during dates (Rs)', 'Due today (Rs)'] : ['Purchased (Rs)', 'Paid (Rs)', 'Due (Rs)'])],
       (await supplierDues(range)).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.paid / 100, s.due / 100]),

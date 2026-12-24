@@ -16,7 +16,7 @@ before(async () => {
   const meta = (await c.get('/meta')).body;
   today = meta.today;
   cat = meta.categories.find((x: any) => x.name === 'Medicines').id;
-  repairs = meta.categories.find((x: any) => x.name === 'Repairs & maintenance').id;
+  repairs = meta.categories.find((x: any) => x.name === 'Repairs').id;
   for (const r of meta.reasons) reasons[r.name] = r.id;
   supplier = (await c.post('/suppliers', { name: 'MedSupply' })).body.id;
   proofId = (await c.upload(PNG)).body.id;
@@ -72,32 +72,32 @@ test('stock cannot be issued before it was received', async () => {
   assert.equal((await issue(m, '1', { date: day(-1) })).status, 400);
 });
 
-test('purchase reversal and correction change stock, money and dues together', async () => {
+test('a purchase reversal changes stock, money and dues together', async () => {
   const m = await material();
   const due = async () => (await c.get('/suppliers')).body.find((x: any) => x.id === supplier).due;
   const start = await due();
   const p = await buy(m, '50', '5000');
-  const r = await adjust(p, { kind: 'reversal', qty: '5', amount: '500' });
+  const r = await adjust(p, { qty: '5', amount: '500' });
   assert.match(r.body.label, /^#\d+\.1$/);
   let e = await entry(p);
   assert.deepEqual([e.net_qty, e.net_amount, e.qty, e.amount, e.adj_count], [45, 450000, 50, 500000, 1]);
   assert.equal((await stock(m)).on_hand, 45);
   assert.equal((await due()) - start, 450000);
-  assert.equal((await adjust(p, { kind: 'correction', amount: '90' })).status, 201);
+  assert.equal((await adjust(p, { amount: '90' })).status, 201);
   e = await entry(p);
-  assert.deepEqual([e.net_qty, e.net_amount], [45, 459000]);
-  assert.equal((await stock(m)).value, 459000);
+  assert.deepEqual([e.net_qty, e.net_amount], [45, 441000]);
+  assert.equal((await stock(m)).value, 441000);
 });
 
 test('a reversal cannot exceed the net or take back used stock', async () => {
   const m = await material();
   const p = await buy(m, '10', '100');
   await issue(m, '8');
-  assert.match((await adjust(p, { kind: 'reversal', qty: '3', amount: '0' })).body.error, /Only 2/);
-  assert.match((await adjust(p, { kind: 'reversal', amount: '100.01' })).body.error, /remaining amount/);
-  assert.match((await adjust(p, { kind: 'reversal', qty: '11' })).body.error, /remaining quantity/);
-  assert.equal((await adjust(p, { kind: 'reversal' })).status, 400);
-  assert.equal((await adjust(p, { kind: 'reversal', qty: '1', reason: '  ' })).status, 400);
+  assert.match((await adjust(p, { qty: '3', amount: '0' })).body.error, /Only 2/);
+  assert.match((await adjust(p, { amount: '100.01' })).body.error, /remaining amount/);
+  assert.match((await adjust(p, { qty: '11' })).body.error, /remaining quantity/);
+  assert.equal((await adjust(p, {})).status, 400);
+  assert.equal((await adjust(p, { qty: '1', reason: '  ' })).status, 400);
   assert.equal((await entry(p)).adj_count, 0);
 });
 
@@ -105,13 +105,13 @@ test('issue reversal returns stock at its issued cost and ignores a typed amount
   const m = await material();
   await buy(m, '3', '100');
   const id = (await issue(m, '3')).body.entries[0].id;
-  assert.equal((await adjust(id, { kind: 'reversal', qty: '1', amount: '99' })).status, 201);
+  assert.equal((await adjust(id, { qty: '1', amount: '99' })).status, 201);
   assert.equal((await entry(id)).net_amount, 6667);
-  assert.equal((await adjust(id, { kind: 'reversal', qty: '2' })).status, 201);
+  assert.equal((await adjust(id, { qty: '2' })).status, 201);
   const e = await entry(id);
   assert.deepEqual([e.net_qty, e.net_amount], [0, 0]);
   assert.deepEqual([(await stock(m)).on_hand, (await stock(m)).value], [3, 10000]);
-  assert.equal((await adjust(id, { kind: 'correction', qty: '4' })).status, 400);
+  assert.equal((await adjust(id, { qty: '1' })).status, 400);
 });
 
 test('parallel issues never oversell; parallel reversals never go below zero', async () => {
@@ -120,7 +120,7 @@ test('parallel issues never oversell; parallel reversals never go below zero', a
   const issues = await Promise.all(Array.from({ length: 15 }, () => issue(m, '1')));
   assert.equal(issues.filter((r) => r.status === 201).length, 10);
   assert.equal((await stock(m)).on_hand, 0);
-  const revs = await Promise.all(Array.from({ length: 8 }, () => adjust(p, { kind: 'reversal', amount: '30' })));
+  const revs = await Promise.all(Array.from({ length: 8 }, () => adjust(p, { amount: '30' })));
   assert.equal(revs.filter((r) => r.status === 201).length, 3);
   assert.equal((await entry(p)).net_amount, 1000);
 });
@@ -139,7 +139,7 @@ test('a reversal counts on the day it is made, not in the original period', asyn
   const read = async (date: string) => (await c.get(`/dashboard?period=day&date=${date}`)).body.totals.other;
   const id = (await c.send('/entries', { type: 'purchase', date: old, lines: [{ categoryId: repairs, item: 'AC repair', amount: '1000' }] })).body.entries[0].id;
   const beforeToday = await read(today);
-  await adjust(id, { kind: 'reversal', amount: '250' });
+  await adjust(id, { amount: '250' });
   assert.equal(await read(old), 100000);
   assert.equal((await read(today)) - beforeToday, -25000);
   assert.equal((await entry(id)).net_amount, 75000);
@@ -169,7 +169,7 @@ test('date filters: movements and supplier totals follow the dates; stock and du
   const r = await c.send('/entries', { type: 'purchase', date: day(-20), supplierId: sup, proofId: (await c.upload(PNG)).body.id, lines: [{ materialId: m, qty: '4', amount: '40' }] });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   await issue(m, '3');
-  await adjust(id, { kind: 'reversal', qty: '2', amount: '20' });
+  await adjust(id, { qty: '2', amount: '20' });
   const at = async (from: number, to: number) => {
     const q = `?from=${day(from)}&to=${day(to)}`;
     const x = (await c.get(`/stock${q}`)).body.find((s: any) => s.id === m);
@@ -218,7 +218,7 @@ test('using products changes quantity, never spending', async () => {
   assert.equal((await issue(m, '1', { reasonId: null })).status, 400);
 });
 
-test('bills: marked paid with optional proof, taken back, and more is due if the bill grows', async () => {
+test('bills: marked paid with optional proof, and taken back', async () => {
   const sup = (await c.post('/suppliers', { name: 'Bills Co' })).body.id;
   const m = await material();
   const e = (await c.send('/entries', { type: 'purchase', date: day(-3), supplierId: sup, proofId, lines: [{ materialId: m, qty: '1', amount: '500' }] })).body.entries[0].id;
@@ -231,14 +231,15 @@ test('bills: marked paid with optional proof, taken back, and more is due if the
   assert.equal((await c.post(paid, { paidOn: today })).status, 409);
   [b] = (await list('&status=paid')).items;
   assert.deepEqual([b.due, b.paid_on, b.paid_proof_id, b.paid_by_name], [0, today, null, 'Administrator']);
-  await adjust(e, { kind: 'correction', amount: '20' });
-  assert.equal((await list()).totals.due, 2000);
+  await c.del(paid);
   assert.equal((await c.post(paid, { paidOn: today, mode: 'upi', proofId: (await c.upload(PNG)).body.id })).status, 200);
   assert.ok((await list()).items[0].paid_proof_id);
-  assert.equal((await c.get('/suppliers')).body.find((x: any) => x.id === sup).paid, 52000);
+  assert.equal((await c.get('/suppliers')).body.find((x: any) => x.id === sup).paid, 50000);
+  await adjust(e, { amount: '20' }); // a refund after paying leaves nothing due
+  assert.equal((await list()).totals.due, 0);
   assert.equal((await fetch(s.base + paid, { method: 'DELETE' })).status, 401);
   assert.equal((await c.del(paid)).status, 200);
-  assert.equal((await list()).totals.due, 52000);
+  assert.equal((await list()).totals.due, 48000);
   assert.equal((await c.del(paid)).status, 409);
 });
 
@@ -247,13 +248,56 @@ test('price history and alerts follow the price per unit, after reversals', asyn
   await buy(m, '10', '100', {}, day(-9));
   await buy(m, '20', '200', {}, day(-6)); // same price: no alert
   await buy(m, '10', '120', {}, day(-3));
-  const last = await buy(m, '4', '44');
-  const alerts = async (q = '') => (await c.get(`/alerts?material=${m}${q}`)).body.items.map((a: any) => [a.previous, a.price]);
-  assert.deepEqual(await alerts(), [[1200, 1100], [1000, 1200]]);
-  assert.deepEqual(await alerts('&change=higher'), [[1000, 1200]]);
-  assert.deepEqual(await alerts(`&from=${today}`), [[1200, 1100]]);
-  assert.deepEqual((await c.get(`/products/${m}`)).body.history.map((h: any) => [h.qty, h.price]), [[10, 1000], [20, 1000], [10, 1200], [4, 1100]]);
-  assert.equal((await c.get('/meta')).body.materials.find((x: any) => x.id === m).last_price, 1100);
-  await adjust(last, { kind: 'correction', amount: '4' });
+  const last = await buy(m, '4', '56');
+  const alerts = async (q = '') => (await c.get(`/alerts?material=${m}${q}`)).body.items.filter((a: any) => a.price).map((a: any) => [a.previous, a.price]);
+  assert.deepEqual(await alerts(), [[1200, 1400], [1000, 1200]]);
+  assert.deepEqual(await alerts('&kind=lower'), []);
+  assert.deepEqual(await alerts(`&from=${today}`), [[1200, 1400]]);
+  assert.deepEqual((await c.get(`/alerts?material=${m}`)).body.items[0].trend, [1000, 1000, 1200, 1400]);
+  assert.deepEqual((await c.get(`/products/${m}`)).body.history.map((h: any) => [h.qty, h.price]), [[10, 1000], [20, 1000], [10, 1200], [4, 1400]]);
+  await adjust(last, { amount: '8', reason: 'Refund' });
   assert.deepEqual(await alerts(), [[1000, 1200]]);
+  const [change] = (await c.get(`/alerts?material=${m}&kind=changed`)).body.items;
+  assert.deepEqual([change.entry_id, change.seq, change.amount, change.reason, change.user_name], [last, 1, -800, 'Refund', 'Administrator']);
+});
+
+test('alerts are unread until opened, and never for what you did yourself', async () => {
+  await c.post('/users', { username: 'buyer', name: 'Buyer', permissions: ['purchase'], password: 'password-1' });
+  const buyer = await s.login('buyer', 'password-1');
+  const unread = async () => (await c.get('/alerts/count')).body.unread;
+  const m = await material();
+  await buy(m, '1', '10');
+  await buy(m, '1', '20'); // own price change
+  assert.equal(await unread(), 0);
+  const r = await buyer.send('/entries', { type: 'purchase', date: today, supplierId: supplier, proofId: (await buyer.upload(PNG)).body.id, lines: [{ materialId: m, qty: '1', amount: '30' }] });
+  await buyer.send(`/entries/${r.body.entries[0].id}/adjustments`, { amount: '1', reason: 'typo' });
+  assert.equal(await unread(), 2);
+  const { now, items } = (await c.get('/alerts')).body;
+  assert.equal(items.filter((a: any) => a.unread).length, 2);
+  assert.equal((await c.post('/alerts/seen', { at: now })).status, 200);
+  assert.equal(await unread(), 0);
+  // The buyer is told what is unpaid on their own bills only.
+  const mine = (await buyer.get('/dashboard')).body.toPay;
+  assert.deepEqual([mine.bills, mine.total], [1, 2900]);
+  assert.ok((await c.get('/dashboard')).body.toPay.bills > 1);
+});
+
+test('transactions can be narrowed to inventory products or other expenses', async () => {
+  for (const [q, product] of [['1', true], ['0', false]] as const) {
+    const { items } = (await c.get(`/entries?type=purchase&stocked=${q}`)).body;
+    assert.ok(items.length && items.every((e: any) => (e.material_id !== null) === product));
+  }
+});
+
+test('unused products, suppliers and categories can be deleted; used ones cannot', async () => {
+  const m = await material();
+  assert.equal((await c.del(`/materials/${m}`)).status, 200);
+  assert.equal((await c.del(`/materials/${m}`)).status, 404);
+  const used = await material();
+  await buy(used, '1', '1');
+  for (const p of [`/materials/${used}`, `/suppliers/${supplier}`, `/categories/${cat}`]) {
+    const r = await c.del(p);
+    assert.equal(r.status, 409, p);
+    assert.match(r.body.error, /used in transactions/);
+  }
 });

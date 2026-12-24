@@ -13,6 +13,7 @@ const zFilters = z
   .object({
     status: z.enum(['unpaid', 'paid']).optional(),
     supplier: zId.optional(),
+    by: zId.optional(),
     from: zDate.optional(),
     to: zDate.optional(),
     cursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_\d+$/).optional(),
@@ -28,16 +29,17 @@ const SELECT = `
 billsRouter.get('/', async (req, res) => {
   const f = zFilters.parse(req.query);
   const [day, serial] = f.cursor?.split('_') ?? [null, null];
-  const params = [f.supplier ?? null, f.from ?? null, f.to ?? null, day, serial, f.status ?? null];
-  const where = `($1::bigint IS NULL OR b.supplier_id = $1) AND ($2::date IS NULL OR b.bill_date >= $2) AND ($3::date IS NULL OR b.bill_date <= $3)`;
+  // Paid bills are looked up by the day they were paid.
+  const params = [f.supplier ?? null, f.from ?? null, f.to ?? null, f.by ?? null, day, serial, f.status ?? null];
+  const where = (dated: string) => `($1::bigint IS NULL OR b.supplier_id = $1) AND ($2::date IS NULL OR ${dated} >= $2) AND ($3::date IS NULL OR ${dated} <= $3) AND ($4::bigint IS NULL OR b.created_by = $4)`;
   const [rows, totals] = await Promise.all([
     many(
       pool,
-      `${SELECT} WHERE ${where} AND ($4::date IS NULL OR (b.bill_date, b.serial) < ($4::date, $5::bigint))
-          AND ($6::text IS NULL OR ($6 = 'unpaid') = (b.due > 0)) ORDER BY b.bill_date DESC, b.serial DESC LIMIT 41`,
+      `${SELECT} WHERE ${where(f.status === 'paid' ? 'b.paid_on' : 'b.bill_date')} AND ($5::date IS NULL OR (b.bill_date, b.serial) < ($5::date, $6::bigint))
+          AND ($7::text IS NULL OR ($7 = 'unpaid') = (b.due > 0)) ORDER BY b.bill_date DESC, b.serial DESC LIMIT 41`,
       params,
     ),
-    one(pool, `SELECT coalesce(sum(b.due), 0) AS due, count(*) FILTER (WHERE b.due > 0) AS unpaid FROM bill_totals b WHERE ${where}`, params.slice(0, 3)),
+    one(pool, `SELECT coalesce(sum(b.due), 0) AS due, count(*) FILTER (WHERE b.due > 0) AS unpaid FROM bill_totals b WHERE ${where('b.bill_date')}`, params.slice(0, 4)),
   ]);
   const items = rows.slice(0, 40);
   const last = items.at(-1);

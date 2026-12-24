@@ -9,7 +9,7 @@ let meta: any, material: number, supplier: number;
 before(async () => {
   s = await start('access');
   as.admin = await s.login('admin', 'admin-pass');
-  const people = { purchaser: ['purchase'], user: ['use'], manager: ['purchase', 'use'], accounts: ['pay', 'lists', 'alerts', 'export'], viewer: [] };
+  const people = { purchaser: ['purchase'], user: ['use'], manager: ['purchase', 'use'], accounts: ['pay', 'edit', 'alerts', 'export'], viewer: [] };
   await Promise.all(Object.entries(people).map(async ([name, permissions]) => {
     const r = await as.admin.post('/users', { username: name, name, permissions, password: 'password-1' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -39,20 +39,21 @@ test('each permission allows only its own kinds of entry', async () => {
 
 test('reversals need the same permission as the entry', async () => {
   const id = (await as.admin.get('/entries?type=use')).body.items[0].id;
-  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { kind: 'reversal', qty: '0.1', reason: 'x' })), ['admin', 'manager', 'user']);
+  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), ['admin', 'manager', 'user']);
 });
 
 test('whoever adds products can add to the lists; editing, paying, suppliers and alerts need their own tick', async () => {
   const cat = meta.categories.find((c: any) => c.stocked).id;
-  assert.deepEqual(await who((c) => c.post('/categories', { name: 'X' })), ['accounts', 'admin', 'manager', 'purchaser']);
-  assert.deepEqual(await who((c) => c.post('/materials', { name: 'Y', category_id: cat, unit: 'box' })), ['accounts', 'admin', 'manager', 'purchaser']);
-  assert.deepEqual(await who((c) => c.post('/suppliers', { name: 'Z' })), ['accounts', 'admin', 'manager', 'purchaser']);
-  assert.deepEqual(await who((c) => c.post('/reasons', { name: 'W' })), ['accounts', 'admin', 'manager', 'user']);
+  assert.deepEqual(await who((c) => c.post('/categories', { name: 'X' })), ['admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/materials', { name: 'Y', category_id: cat, unit: 'box' })), ['admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/suppliers', { name: 'Z' })), ['admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/reasons', { name: 'W' })), ['admin', 'manager', 'user']);
   assert.deepEqual(await who((c) => c.put(`/categories/${cat}`, { name: 'Medicines' })), ['accounts', 'admin']);
+  assert.deepEqual(await who((c) => c.del('/suppliers/999')), ['admin']);
   const bill = (await as.viewer.get('/bills')).body.items[0].id;
   assert.deepEqual(await who((c) => c.post(`/bills/${bill}/paid`, { paidOn: '1999-01-01' })), ['accounts', 'admin']);
   assert.deepEqual(await who((c) => c.del(`/bills/${bill}/paid`)), ['accounts', 'admin']);
-  for (const p of ['/suppliers', '/alerts', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
+  for (const p of ['/suppliers', '/alerts', '/alerts/count', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
 });
 
 test('users, audit log and exports are restricted; reading is not', async () => {

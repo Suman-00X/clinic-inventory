@@ -42,10 +42,10 @@ for (const name of ['Sri Balaji Pharma', 'MediCare Distributors', 'Apex Surgical
 // name, category, unit, low-stock level, expiry?, price, bought per month, supplier
 const items = [
   ['Paracetamol 500mg', 'Medicines', 'strip', 40, true, 18, 120, 0], ['Amoxicillin 250mg', 'Medicines', 'strip', 30, true, 62, 60, 0],
-  ['ORS sachets', 'Medicines', 'sachet', 50, true, 21, 80, 0], ['Tetanus vaccine', 'Injections', 'vial', 15, true, 95, 30, 1],
+  ['ORS sachets', 'Medicines', 'sachet', 50, true, 21, 80, 0], ['Tetanus vaccine', 'Medicines', 'vial', 15, true, 95, 30, 1],
   ['Nitrile gloves (M)', 'Consumables', 'box', 10, false, 420, 14, 2], ['Syringe 5ml', 'Consumables', 'piece', 100, true, 6.5, 400, 2],
-  ['Gauze roll', 'Surgical', 'roll', 20, false, 48, 45, 2], ['Glucose test strips', 'Lab', 'box', 5, true, 780, 6, 1],
-  ['Surface disinfectant 5L', 'Cleaning', 'can', 3, false, 640, 4, 2], ['A4 paper', 'Office', 'ream', 4, false, 290, 6, 1],
+  ['Gauze roll', 'Consumables', 'roll', 20, false, 48, 45, 2], ['Glucose test strips', 'Consumables', 'box', 5, true, 780, 6, 1],
+  ['Surface disinfectant 5L', 'Consumables', 'can', 3, false, 640, 4, 2], ['A4 paper', 'Office', 'ream', 4, false, 290, 6, 1],
 ] as const;
 const ids: number[] = [];
 for (const [name, category, unit, min, track] of items)
@@ -68,12 +68,11 @@ for (let m = 14; m >= 0; m--) {
   for (const [i, it] of items.entries())
     for (const [k, party] of ['OPD', 'Ward', 'Lab'].entries())
       await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: day(Math.max(start - 2 - k * 2, 0)), materialId: ids[i], qty: String(Math.max(1, Math.floor((it[6] * 0.77 * wobble(i, m)) / 3))), party }));
-  for (const [name, item, amount] of [['Rent', 'Clinic rent', 25000], ['Electricity', 'Electricity bill', 5200 + ((m * 731) % 2400)], ['Biomedical', 'Waste collection', 3500], ['Internet', 'Internet plan', 1499]] as const)
+  for (const [name, item, amount] of [['Rent', 'Clinic rent', 25000], ['Rent', 'Electricity bill', 5200 + ((m * 731) % 2400)], ['Other expenses', 'Waste collection', 3500], ['Rent', 'Internet plan', 1499]] as const)
     await ok(c.send('/entries', { type: 'purchase', date: day(start), lines: [{ categoryId: cat(name), item, amount: String(amount) }] }));
 }
 const newest = (await ok(c.get(`/entries?type=purchase&material=${ids[4]}`))).items[0].id;
-await ok(c.send(`/entries/${newest}/adjustments`, { kind: 'reversal', qty: '2', amount: '840', reason: 'Returned 2 damaged boxes' }));
-await ok(c.send(`/entries/${newest}/adjustments`, { kind: 'correction', amount: '150', reason: 'Delivery charge missed' }));
+await ok(c.send(`/entries/${newest}/adjustments`, { qty: '2', amount: '840', reason: 'Returned 2 damaged boxes' }));
 await ok(c.send('/entries', { type: 'use', reasonId: reason('Wastage'), date: meta.today, materialId: ids[1], qty: '3', note: 'Strips damaged by water' }));
 // Everything but the newest month is paid.
 for (let more = true; more; ) {

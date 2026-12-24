@@ -8,7 +8,7 @@ import { many, one, pool, tx } from './db.ts';
 import { HttpError, audit, zId, zName } from './lib.ts';
 
 /** What can be ticked for a user. Everyone signed in can read; 'admin' includes everything. */
-export const PERMISSIONS = ['admin', 'purchase', 'use', 'pay', 'lists', 'alerts', 'export'] as const;
+export const PERMISSIONS = ['admin', 'purchase', 'use', 'pay', 'view', 'edit', 'delete', 'alerts', 'export'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export type User = { id: number; username: string; name: string; permissions: Permission[] };
 
@@ -20,17 +20,13 @@ declare global {
   }
 }
 
-export const can = (user: User, p: Permission) => user.permissions.includes('admin') || user.permissions.includes(p);
+export const can = ({ permissions: has }: User, p: Permission) =>
+  has.includes('admin') || has.includes(p) || (p === 'view' && (has.includes('edit') || has.includes('delete'))); // editing needs seeing
 export function requireCan(user: User, p: Permission) {
   if (!can(user, p)) throw new HttpError(403, "You don't have permission for this");
 }
 export const allow = (p: Permission): RequestHandler => (req, _res, next) => {
   requireCan(req.user, p);
-  next();
-};
-
-export const allowAny = (...list: Permission[]): RequestHandler => (req, _res, next) => {
-  if (!list.some((p) => can(req.user, p))) throw new HttpError(403, "You don't have permission for this");
   next();
 };
 

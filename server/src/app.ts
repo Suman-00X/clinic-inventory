@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
 import { ZodError } from 'zod';
+import { alertsRouter } from './alerts.ts';
 import { authRouter, usersRouter } from './auth.ts';
 import { billsRouter } from './bills.ts';
 import { dashboardRouter } from './dashboard.ts';
@@ -28,6 +29,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/entries', entriesRouter);
 app.use('/api/bills', billsRouter);
+app.use('/api/alerts', alertsRouter);
 app.use('/api/proofs', proofsRouter);
 app.use('/api', dashboardRouter);
 app.use('/api', mastersRouter);
@@ -41,6 +43,7 @@ const onError: ErrorRequestHandler = (err, _req, res, _next) => {
     return send(400, i.message.startsWith('Invalid') ? `Check the ${String(i.path.at(-1) ?? 'form')} field` : i.message);
   }
   if (err instanceof multer.MulterError) return send(400, err.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 4 MB' : 'Upload failed');
+  if (err?.code === '23503') return send(409, "This is used in transactions, so it can't be deleted. Edit it and untick Active to hide it instead.");
   if (err?.code === '23505') return send(409, 'That name is already in use');
   if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') return send(400, 'Bad request');
   console.error(err);

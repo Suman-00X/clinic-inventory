@@ -153,11 +153,11 @@ entriesRouter.post('/', async (req, res) => {
   res.status(201).json({ entries });
 });
 
-/* ----------------------- reversal / correction ----------------------- */
+/* ------------------------------ reversal ------------------------------ */
+// The only change allowed after saving. Older entries may also have corrections (+), which stay readable.
 
 const zAdjust = z.object({
   requestId: z.uuid(),
-  kind: z.enum(['reversal', 'correction']),
   qty: zQty.default(0),
   amount: zMoney.default(0),
   reason: z.string().trim().min(1, 'A reason is required').max(300),
@@ -170,47 +170,46 @@ entriesRouter.post('/:id/adjustments', async (req, res) => {
   const result = await tx((db) =>
     once(db, body.requestId, req.user.id, async () => {
       const entry = await one(db, 'SELECT * FROM entries WHERE id = $1 FOR UPDATE', [id]);
-      if (!entry) throw new HttpError(404, 'Entry not found');
+      if (!entry) throw new HttpError(404, 'Transaction not found');
       const type = entry.type as EntryType;
       requireCan(req.user, PERMISSION[type]);
       if (type === 'payment') throw new HttpError(400, 'Payments are now marked on the bill');
       const proofId = await checkProof(db, body.proofId, req.user.id);
 
-      const sign = body.kind === 'reversal' ? -1 : 1;
       const qty = entry.qty === null ? 0 : body.qty;
       let amount = body.amount;
       if (entry.qty === null && body.qty) throw new HttpError(400, 'This entry has no quantity');
-      if (sign < 0 && qty > (entry.net_qty ?? 0)) throw new HttpError(400, `A reversal can't exceed the remaining quantity (${entry.net_qty})`);
+      if (qty > (entry.net_qty ?? 0)) throw new HttpError(400, `A reversal can't exceed the remaining quantity (${entry.net_qty})`);
 
       if (qty) {
         const [lot] = await lockLots(db, 'id', entry.lot_id);
-        const delta = round3(sign * STOCK_SIGN[type] * qty);
+        const delta = round3(-STOCK_SIGN[type] * qty);
         if (lot.on_hand + delta < 0)
           throw new HttpError(400, `Only ${lot.on_hand} ${lot.unit} of this batch is left in stock; the rest has been used`);
         // Stock used, wasted or counted is valued by the system, not typed in.
         if (!CREATES_LOT(type))
-          amount = sign < 0 ? Math.round((entry.net_amount * qty) / entry.net_qty) : costOf(lot, qty);
+          amount = Math.round((entry.net_amount * qty) / entry.net_qty);
         await move(db, lot.id, delta);
       } else if (STOCK_SIGN[type] && !CREATES_LOT(type)) {
         throw new HttpError(400, 'Enter a quantity');
       }
       if (!qty && !amount) throw new HttpError(400, entry.qty === null ? 'Enter an amount' : 'Enter a quantity, an amount, or both');
-      if (sign < 0 && amount > entry.net_amount)
+      if (amount > entry.net_amount)
         throw new HttpError(400, `A reversal can't exceed the remaining amount (${rupees(entry.net_amount)})`);
 
       const updated = await one(
         db,
-        `UPDATE entries SET net_qty = net_qty + $2::numeric, net_amount = net_amount + $3::bigint, adj_count = adj_count + 1
+        `UPDATE entries SET net_qty = net_qty - $2::numeric, net_amount = net_amount - $3::bigint, adj_count = adj_count + 1
           WHERE id = $1 RETURNING serial, net_qty, net_amount, adj_count`,
-        [id, sign * qty, sign * amount],
+        [id, qty, amount],
       );
       await db.query(
         `INSERT INTO adjustments (entry_id, seq, kind, adj_date, qty, amount, reason, proof_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, updated!.adj_count, body.kind, today(), qty, amount, body.reason, proofId, req.user.id],
+         VALUES ($1, $2, 'reversal', $3, $4, $5, $6, $7, $8)`,
+        [id, updated!.adj_count, today(), qty, amount, body.reason, proofId, req.user.id],
       );
       const label = `#${updated!.serial}.${updated!.adj_count}`;
-      await audit(db, req.user.id, `entry.${body.kind}`, { label, qty, amount, reason: body.reason });
+      await audit(db, req.user.id, 'entry.reversal', { label, qty, amount, reason: body.reason });
       return { label, net_qty: updated!.net_qty, net_amount: updated!.net_amount };
     }),
   );
@@ -229,6 +228,7 @@ const SELECT = `
 const zFilters = z.object({
   type: z.enum(TYPES).optional(),
   reason: zId.optional(),
+  stocked: z.enum(['0', '1']).optional(),
   by: zId.optional(),
   category: zId.optional(),
   material: zId.optional(),
@@ -246,6 +246,7 @@ entriesRouter.get('/', async (req, res) => {
   const add = (sql: string, v: unknown) => where.push(sql.replaceAll('?', `$${params.push(v)}`));
   if (f.type) add('e.type = ?', f.type);
   if (f.reason) add('e.reason_id = ?', f.reason);
+  if (f.stocked) add('(e.material_id IS NOT NULL) = ?', f.stocked === '1');
   if (f.by) add('e.created_by = ?', f.by);
   if (f.category) add('e.category_id = ?', f.category);
   if (f.material) add('e.material_id = ?', f.material);
@@ -270,7 +271,7 @@ entriesRouter.get('/', async (req, res) => {
 entriesRouter.get('/:id', async (req, res) => {
   const id = zId.parse(req.params.id);
   const entry = await one(pool, `${SELECT} WHERE e.id = $1`, [id]);
-  if (!entry) throw new HttpError(404, 'Entry not found');
+  if (!entry) throw new HttpError(404, 'Transaction not found');
   const [adjustments, related, proofs, bill] = await Promise.all([
     many(pool, `SELECT a.*, u.name AS created_by_name FROM adjustments a JOIN users u ON u.id = a.created_by WHERE entry_id = $1 ORDER BY seq`, [id]),
     many(pool, `SELECT e.id, e.serial, coalesce(m.name, e.item) AS material, e.net_amount FROM entries e LEFT JOIN materials m ON m.id = e.material_id
