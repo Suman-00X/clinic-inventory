@@ -29,7 +29,13 @@ function Side() {
   );
   return (
     <aside className="side">
-      <Link className="brand" href="/"><LoaderRing letter={user.name.charAt(0).toUpperCase()} /><span>Welcome <b>{user.name}</b> <span className="muted">({user.role})</span>{hospital && <span className="hospital">{hospital}</span>}</span></Link>
+      <div className="brand">
+        <div>
+          <Link href="/">Welcome <b>{user.name}</b> <span className="muted">({user.role})</span></Link>
+          {hospital ? <span className="org">for <b>{hospital}</b></span> : can.admin && <Link className="org small" href="/settings?tab=organisation">+ Add organisation name</Link>}
+        </div>
+        <LoaderRing />
+      </div>
       <nav aria-label="Main">{links.map(([h, l, icon, also]) => (
         <Link key={h} href={h} aria-current={under(h) || also.some(under) ? 'page' : undefined}>
           <span className="nav-icon"><Icon name={icon} />{h === '/alerts' && unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}<span className="sr"> new</span></span>}</span>{l}

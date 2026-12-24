@@ -2,12 +2,11 @@
 import { useSyncExternalStore } from 'react';
 import { isLoading, onLoading } from '@/lib/api';
 
-/** The circle at the top left. Its ring turns while anything is loading or saving. */
-export function LoaderRing({ letter = '' }: { letter?: string }) {
+/** The circle at the top left, beside the welcome line. It shows and turns while anything is loading or saving. */
+export function LoaderRing() {
   const busy = useSyncExternalStore(onLoading, isLoading, () => true);
   return (
     <span className={`ring ${busy ? 'is-busy' : ''}`}>
-      <span aria-hidden="true">{letter}</span>
       <span className="sr" role="status">{busy ? 'Loading' : ''}</span>
     </span>
   );

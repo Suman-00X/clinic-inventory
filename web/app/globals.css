@@ -25,7 +25,7 @@ a { color: var(--brand); } p { margin: 0 0 .75rem; }
 
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
 .side { background: var(--surface); border-right: 1px solid var(--line); padding: 1.1rem .75rem; display: flex; flex-direction: column; gap: .25rem; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: 0 .75rem 1.1rem; color: inherit; text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; } .hospital { display: block; font-weight: 700; color: var(--brand); }
+.brand { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: 0 .75rem 1.1rem; color: inherit; text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; } .brand a { display: inline-block; padding: .3rem 0; color: inherit; text-decoration: none; } .brand .org { display: block; color: var(--brand); } .brand a.org { text-decoration: underline; }
 .side nav { display: contents; }
 .side nav a, .settings-link { display: flex; align-items: center; gap: .75rem; padding: .65rem .75rem; border-radius: 10px; text-decoration: none; color: var(--ink); }
 .side nav a:hover, .settings-link:hover { background: var(--bg); } .side a[aria-current] { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
@@ -202,11 +202,9 @@ input.big:not([type='checkbox']):not([type='file']) { font-size: 1.35rem; font-w
 .owed-who { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; } .owed-who > * { display: block; } .owed-who strong { font-size: 1.4rem; } .owed-who small { color: var(--muted); } .owed-who:hover span { text-decoration: underline; } .owed .btn { align-self: start; }
 
 /* ---------- Loading: the ring at the top left, and shapes where content will appear ---------- */
-.ring { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 700; }
-.ring::before, .ring::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid transparent; } .ring::before { border-color: var(--line); }
-.ring::after { border-top-color: var(--brand); border-right-color: var(--brand); opacity: 0; transition: opacity .25s; animation: turn .8s linear infinite paused; } .ring.is-busy::after { opacity: 1; animation-play-state: running; }
+.ring { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--brand); border-right-color: var(--brand); opacity: 0; transition: opacity .25s; animation: turn .8s linear infinite paused; } .ring.is-busy { opacity: 1; animation-play-state: running; }
 @keyframes turn { to { transform: rotate(1turn); } }
 .skeleton { animation: appear .2s .12s both; } .skeleton i { display: block; border-radius: 12px; background: linear-gradient(90deg, var(--line) 25%, var(--surface) 50%, var(--line) 75%) 0 0 / 300% 100%; animation: shine 1.4s ease-in-out infinite; opacity: .7; }
 .sk-title { width: min(220px, 60%); height: 32px; margin-bottom: 1.2rem; } .sk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1rem; } .sk-cards i { height: 96px; } .sk-body { height: 300px; } .skeleton.rows i { height: 40px; margin: .7rem 0; border-radius: 8px; }
 @keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } } @keyframes appear { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ring::after { animation-duration: 3s; } .skeleton i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ring { animation-duration: 3s; } .skeleton i { animation: none; } }

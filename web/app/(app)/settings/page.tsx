@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
@@ -14,16 +15,22 @@ import { api, useApi } from '@/lib/api';
 import { ACTIONS, PERMISSIONS, dateTime } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
-const TABS = ['Users and permissions', 'Take-out reasons', 'Hospital', 'Audit log'] as const;
+const TABS = ['Users and permissions', 'Take-out reasons', 'Organisation', 'Audit log'] as const;
 
 export default function SettingsPage() {
+  return <Suspense><Settings /></Suspense>;
+}
+
+function Settings() {
   const { can } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Users and permissions');
+  const asked = useSearchParams().get('tab');
+  useEffect(() => { if (asked === 'organisation') setTab('Organisation'); }, [asked]);
   if (!can.admin) return <Alert>Only the admin can open settings.</Alert>;
   return (
     <>
       <div className="head"><h1>Settings</h1><div className="seg" role="group" aria-label="Section">{TABS.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div></div>
-      {tab === 'Users and permissions' ? <Users /> : tab === 'Take-out reasons' ? <Reasons /> : tab === 'Hospital' ? <Hospital /> : <Audit />}
+      {tab === 'Users and permissions' ? <Users /> : tab === 'Take-out reasons' ? <Reasons /> : tab === 'Organisation' ? <Organisation /> : <Audit />}
     </>
   );
 }
@@ -85,7 +92,7 @@ function Users() {
   );
 }
 
-function Hospital() {
+function Organisation() {
   const { hospital, setHospital } = useSession();
   const [name, setName] = useState(hospital);
   const [message, setMessage] = useState('');
@@ -102,9 +109,9 @@ function Hospital() {
     }
   }
   return (
-    <section className="card"><h2>Hospital</h2>
+    <section className="card"><h2>Organisation</h2>
       <form onSubmit={submit} style={{ maxWidth: 420 }}>
-        <Field label="Hospital name" hint="shown to everyone at the top of the menu"><input maxLength={80} placeholder="e.g. ABC Hospital" value={name} onChange={(e) => { setName(e.target.value); setMessage(''); }} /></Field>
+        <Field label="Organisation name" hint="shown to everyone at the top of the menu"><input maxLength={80} placeholder="e.g. ABC Hospitals" value={name} onChange={(e) => { setName(e.target.value); setMessage(''); }} /></Field>
         <Alert>{error}</Alert>{message && <p className="done" role="status">{message}</p>}
         <button className="btn primary">Save</button>
       </form>

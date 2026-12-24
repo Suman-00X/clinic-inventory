@@ -123,7 +123,7 @@ authRouter.put('/hospital', requireAuth, allow('admin'), async (req, res) => {
   const { name } = z.object({ name: z.string().trim().max(80) }).parse(req.body);
   await tx(async (db) => {
     await db.query('UPDATE settings SET hospital_name = $1', [name]);
-    await audit(db, req.user.id, 'settings.update', { hospital: name });
+    await audit(db, req.user.id, 'settings.update', { organisation: name });
   });
   res.json({ ok: true });
 });
