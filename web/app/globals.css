@@ -323,15 +323,17 @@ a.kpi { color: inherit; text-decoration: none; } .table-wrap tr:not(.sub) > td {
 @media (min-width: 721px) and (max-width: 900px) { .table-wrap th, .table-wrap td { padding-inline: .5rem; } .table-wrap :is(th, td):first-child { padding-left: .8rem; } .table-wrap :is(th, td):last-child { padding-right: .8rem; } .table-wrap th.q { padding-right: calc(.5rem + var(--unit) + .35rem); } .table-wrap .q { --unit: 3.2rem; } }
 .group th > div { display: flex; align-items: center; justify-content: space-between; gap: .75rem; } .btn.add-btn { min-height: 32px; padding: .15rem .7rem .15rem .5rem; gap: .25rem; border-radius: 999px; border-color: var(--brand); background: var(--surface); color: var(--brand); font-size: .85rem; font-weight: 600; white-space: nowrap; } .btn.add-btn:hover { background: var(--brand); color: var(--surface); }
 
-/* ---------- The bar across the top: who is signed in, and for which organisation ---------- */
-:root { --ribbon: 2.5rem; } html { scroll-padding-top: calc(var(--ribbon) + .5rem); }
-.ribbon { grid-column: 1 / -1; position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: center; min-height: var(--ribbon); padding: .3rem 1.25rem; background: #115e59; color: #fff; font-size: .95rem; line-height: 1.3; } .ribbon p { margin: 0; text-align: center; overflow-wrap: anywhere; }
-.shell { grid-template-rows: auto 1fr; } .side { top: var(--ribbon); height: calc(100vh - var(--ribbon)); }
+/* ---------- The bar above the page: who is signed in, and for which organisation. The menu keeps its full height beside it ---------- */
+:root { --ribbon: 3rem; --wide: 1240px; } html { scroll-padding-top: calc(var(--ribbon) + .5rem); }
+@media (min-width: 1700px) { :root { --wide: 1560px; } } @media (min-width: 2300px) { :root { --wide: 2000px; } }
+.shell { grid-template-rows: auto 1fr; } .side { grid-area: 1 / 1 / 3 / 2; } main { grid-column: 2; }
+.ribbon { grid-area: 1 / 2; position: sticky; top: 0; z-index: 6; display: flex; align-items: center; min-height: var(--ribbon); padding: .3rem max(1.25rem, calc((100% - var(--wide)) / 2 + 1.25rem)); background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(12px) saturate(1.6); backdrop-filter: blur(12px) saturate(1.6); border-bottom: 1px solid var(--line); line-height: 1.3; }
+.ribbon p { margin: 0; overflow-wrap: anywhere; } .ribbon b { font-weight: 650; } .ribbon span { color: var(--muted); } .ribbon .org { color: var(--brand); }
 .slip { top: calc(var(--ribbon) + 1rem); }
 @media (min-width: 901px) { .table-wrap thead th { top: var(--ribbon); } }
 @media (max-width: 900px) {
-  :root { --ribbon: 3.1rem; } .side { display: contents; } .ribbon { justify-content: space-between; gap: .75rem; padding: .3rem 1rem; } .ribbon p { text-align: left; }
-  .ribbon .account-btn { flex: none; width: 40px; height: 40px; border-color: rgb(255 255 255 / .45); background: none; color: #fff; } .account { inset: 3.5rem .75rem auto auto; }
+  :root { --ribbon: 3.3rem; } .side { display: contents; } .ribbon { justify-content: space-between; gap: .75rem; padding: .3rem .85rem; }
+  .ribbon .account-btn { flex: none; width: 40px; height: 40px; } .account { inset: 3.7rem .75rem auto auto; }
 }
 
 /* ---------- Settings on a phone: a compact card for each user and log line ---------- */

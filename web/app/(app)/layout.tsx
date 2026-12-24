@@ -30,7 +30,7 @@ function Side() {
   return (
     <>
     <header className="ribbon">
-      <p>Welcome <b>{user.name}</b> ({user.role}){hospital && <> for <b>{hospital}</b></>}</p>
+      <p>Welcome <b>{user.name}</b> <span>({user.role})</span>{hospital && <> <span>for</span> <b className="org">{hospital}</b></>}</p>
       <button className="account-btn" popoverTarget="account" aria-label="Your account"><Icon name="user" /></button>
     </header>
     <aside className="side">
