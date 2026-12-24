@@ -85,6 +85,8 @@ Choose **Take out** when something leaves the shelf. Tap the category and the pr
 - Expired stock can't be **Used**. Take it out as **Wastage**.
 - If the shelf has less than the app says, take the difference out with a reason such as "Count shortage". If it has more, look for a wrong transaction and correct it.
 
+**Chose the wrong thing?** Double-click (or double-tap) anything selected in **Add expense** or **Take out** to unselect it. For a supplier on a phone, open the list and tap the same one again.
+
 ## Paying people back
 
 Whoever adds a bill has already paid the supplier, so the clinic owes **that person**, not the supplier.
@@ -156,7 +158,7 @@ Click any product to see a chart of the price per unit and the quantity of every
 - **Transactions:** search by number, product, supplier or note, and filter by type, category, product, supplier, person, photo, corrections or date. Dates here mean the date of the transaction itself.
 - **Filters work together.** Once you choose one, the other dropdowns show only what fits it. **Clear filters** resets them.
 - **Audit log** (admin): filter by person, action, date and words.
-- **Inventory → Stock:** what is on the shelf now. Choose **Expiry dates** to see each purchase still on the shelf, its expiry and where it came from.
+- **Inventory → Stock:** what is on the shelf now. Choose the date under **Next expiry** to see each purchase still on the shelf, its expiry and where it came from.
 - **Names are links:** click a supplier, category, person or product to see everything about it.
 - **Dates:** Transactions, Stock, Bills, Suppliers, Alerts and the Audit log have a date dropdown, with common choices and **Custom dates**. On Stock it shows how much came **In** and went **Out** in those dates. On Suppliers it shows what was bought in those dates. Stock in hand is always today's.
 - **Export** on these pages downloads a CSV file that opens in Excel. You need the Download CSV tick. Exports follow the **dates** you chose, but not the other filters.
