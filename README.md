@@ -1,6 +1,6 @@
 # Clinic Inventory
 
-Stock and money tracking for a medical office at one location. Express + PostgreSQL API, Next.js web app, both TypeScript.
+Inventory and purchase tracking for a medical office at one location. Express + PostgreSQL API, Next.js web app, both TypeScript.
 
 **Using the app?** See the [user guide](USER_GUIDE.md) for clinic staff. This page covers setup and hosting.
 
@@ -26,7 +26,7 @@ export DATABASE_URL=postgres://localhost:5432/clinic_inventory_demo
 npm run db:create && npm run demo:seed && npm run dev
 ```
 
-Sign in as `admin` / `demo-admin`, or `procurement`, `manager`, `accountant` or `viewer` / `demo-pass`.
+Sign in as `admin` / `demo-admin`, or `purchaser`, `user`, `manager` or `viewer` / `demo-pass`.
 
 **Tests:** `npm test` (recreates the `clinic_inventory_test_*` databases) and `npm run typecheck`.
 
@@ -70,32 +70,38 @@ backup/restore.sh ~/Downloads/clinic-....sql.gz.age
 
 It asks for the new database's address and refuses one that already has tables. Then change `DATABASE_URL` on Render. Everyone has to sign in again. Practise this once before you need it.
 
-## Roles
+## Permissions
 
-Everyone signed in can read everything except Settings.
+The admin ticks what each user may do in **Settings → Users**. Everyone signed in can read the dashboard, inventory, entries and bills.
 
-| | Admin | Procurement | Manager | Accountant | User |
-|---|---|---|---|---|---|
-| Purchases | ✓ | ✓ | | | |
-| Opening stock, issue, wastage, stock count | ✓ | | ✓ | | |
-| Expenses, supplier payments | ✓ | | | ✓ | |
-| Add/edit materials | ✓ | ✓ | ✓ | | |
-| Add/edit suppliers | ✓ | ✓ | | ✓ | |
-| Export | ✓ | | ✓ | ✓ | |
-| Users, categories, audit log | ✓ | | | | |
+| Tick | Allows |
+|---|---|
+| *(none)* | Read only |
+| Add | Add products and other costs, with new categories, products and suppliers |
+| Use | Take products out of the inventory, with new reasons |
+| Pay bills | Mark bills as paid, or undo it |
+| Lists | See and edit the Products and Suppliers tabs |
+| Price alerts | See the Price alerts tab |
+| Export | Download CSV files |
+| Admin | All of these, plus users and the audit log |
 
 A reversal needs the same permission as the entry it changes. The list is `PERMISSIONS` in `server/src/auth.ts`.
 
 ## How it works
 
+- **Two kinds of entry.** `purchase` adds products (or a cost in a category not kept in the inventory); `use` takes products out for a reason. Inventory = added − used.
 - **Permanent entries.** Database triggers block editing and deleting. Mistakes are fixed with numbered reversals (−) and corrections (+), such as `#12.1`.
 - **Reversals count on the day they are made**, so past periods never change. The entry itself always shows its net.
-- **Batches.** Each purchase or opening line creates a batch. Issues take the earliest expiry first and never take expired stock; write that off as wastage.
-- **Cost.** A batch's unit cost is its net amount ÷ net quantity. A later price correction changes the value of what is left, not the cost of stock already issued.
-- **Total spend** = purchases + expenses, on the bill date. Supplier payments settle dues, so they are shown separately and not added to spend.
-- **Dues** = net purchases − net payments, per supplier. Paying more than is due shows as an advance.
+- **Using a product never counts as money.** Its cost is stored with the entry, but not shown or added to any total.
+- **Batches.** Each product line of a bill creates a batch. The earliest expiry goes first. A reason with `allow_expired` off (only "Used" by default) never takes expired stock.
+- **Bills.** Lines saved together are one bill. Paying marks the whole bill; if a correction makes it larger later, the difference becomes due. Only the paid columns can change, and every change is in the audit log.
+- **Price history** is net amount ÷ net quantity per purchase. A price alert is any purchase whose price per unit differs from the one before.
 - **Financial year** is April to March. A running period is compared with the same number of days of the previous one.
 - Money is stored as whole paise.
+
+### Upgrading from the first version
+
+Migrations run when the API starts. `002` turns expenses into paid bills, issue, wastage and count shortages into "use" entries, and supplier payments into paid marks on that supplier's oldest bills; every supplier's due stays the same. `003` turns roles into ticks. Take a backup first: there is no way back except restoring it.
 
 ## Speed and logs
 
