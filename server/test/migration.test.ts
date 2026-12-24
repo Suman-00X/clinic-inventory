@@ -92,5 +92,8 @@ test('old purchases, expenses, payments and stock entries become bills and uses,
   assert.equal((await db.query(`SELECT 1 FROM entries WHERE (bill_id IS NOT NULL) <> (type = 'purchase')`)).rowCount, 0);
   await assert.rejects(db.query(`INSERT INTO entries (serial, group_id, type, entry_date, material_id, amount, net_amount, created_by) VALUES (999, gen_random_uuid(), 'purchase', '2026-01-01', 1, 1, 1, 1)`), /foreign key/);
   await db.query('UPDATE entries SET net_amount = net_amount'); // allowed columns still work
+  await db.query(await sql('008_admin_mark.sql'));
+  assert.equal((await db.query(`SELECT 1 FROM users WHERE is_admin <> (cardinality(permissions) = 5)`)).rowCount, 0);
+  assert.ok((await db.query('SELECT 1 FROM users WHERE is_admin')).rowCount);
   await assert.rejects(db.query('UPDATE entries SET amount = 1'), /permanent/);
 });

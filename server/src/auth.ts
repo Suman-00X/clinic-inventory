@@ -7,12 +7,12 @@ import { config } from './config.ts';
 import { many, one, pool, tx } from './db.ts';
 import { HttpError, audit, zId, zName } from './lib.ts';
 
-/** The boxes that can be ticked for a user. Everyone signed in can read; all of them together make an admin. */
+/** The boxes that can be ticked for a user. Everyone signed in can read. */
 export const PERMISSIONS = ['purchase', 'use', 'lists', 'alerts', 'export'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
-/** What follows from the ticks: 'admin' (users, audit log, paying bills), and 'view' of the product and supplier lists. */
+/** 'admin' is marked when the user is added (users, audit log, paying bills, correcting anyone's entries); 'view' of the product and supplier lists follows from the ticks. */
 export type Access = Permission | 'admin' | 'view';
-export type User = { id: number; username: string; name: string; permissions: Permission[] };
+export type User = { id: number; username: string; name: string; permissions: Permission[]; is_admin: boolean };
 
 declare global {
   namespace Express {
@@ -22,12 +22,13 @@ declare global {
   }
 }
 
-const isAdmin = (has: readonly string[]) => PERMISSIONS.every((p) => has.includes(p));
-export const can = ({ permissions: has }: Pick<User, 'permissions'>, p: Access) =>
-  p === 'admin' ? isAdmin(has) : p === 'view' ? has.includes('purchase') || has.includes('lists') : has.includes(p);
-/** The name for a combination of ticks. */
-export const roleOf = (has: readonly string[]) =>
-  isAdmin(has) ? 'Admin'
+type Rights = Pick<User, 'permissions' | 'is_admin'>;
+export const can = ({ permissions: has, is_admin }: Rights, p: Access) =>
+  p === 'admin' ? is_admin : p === 'view' ? has.includes('purchase') || has.includes('lists') : has.includes(p);
+/** The name for a combination of ticks. 'Admin*' has every tick, but is not an admin. */
+export const roleOf = ({ permissions: has, is_admin }: { permissions: readonly string[]; is_admin: boolean }) =>
+  is_admin ? 'Admin'
+  : PERMISSIONS.every((p) => has.includes(p)) ? 'Admin*'
   : has.some((p) => ['lists', 'alerts', 'export'].includes(p)) ? 'Manager'
   : has.includes('purchase') ? (has.includes('use') ? 'Storekeeper' : 'Purchaser')
   : has.includes('use') ? 'Staff' : 'Read only';
@@ -51,7 +52,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     typeof token === 'string' &&
     (await one(
       pool,
-      `SELECT u.id, u.username, u.name, u.permissions FROM sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.id, u.username, u.name, u.permissions, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
       [hashToken(token)],
     ));
@@ -66,7 +67,7 @@ const zPassword = z
   .refine((s) => Buffer.byteLength(s) <= 72, 'That password is too long');
 const session = async (user: User) => ({
   hospital: (await one(pool, 'SELECT hospital_name FROM settings', []))!.hospital_name as string,
-  user: { ...user, role: roleOf(user.permissions) },
+  user: { ...user, role: roleOf(user) },
   can: Object.fromEntries(([...PERMISSIONS, 'admin', 'view'] as const).map((p) => [p, can(user, p)])),
 });
 
@@ -94,7 +95,7 @@ authRouter.post('/login', loginLimit, async (req, res) => {
   await pool.query(`INSERT INTO sessions VALUES ($1, $2, now() + $3 * interval '1 day')`, [hashToken(token), row.id, SESSION_DAYS]);
   await audit(pool, row.id, 'login');
   res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400_000 });
-  res.json(await session({ id: row.id, username: row.username, name: row.name, permissions: row.permissions }));
+  res.json(await session({ id: row.id, username: row.username, name: row.name, permissions: row.permissions, is_admin: row.is_admin }));
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -135,8 +136,8 @@ const zPermissions = z.array(z.enum(PERMISSIONS)).transform((list) => PERMISSION
 usersRouter.use(requireAuth, allow('admin'));
 
 usersRouter.get('/', async (_req, res) => {
-  const users = await many(pool, 'SELECT id, username, name, permissions, active, created_at FROM users ORDER BY active DESC, name');
-  res.json(users.map((u) => ({ ...u, role: roleOf(u.permissions) })));
+  const users = await many(pool, 'SELECT id, username, name, permissions, is_admin, active, created_at FROM users ORDER BY active DESC, is_admin DESC, name');
+  res.json(users.map((u) => ({ ...u, role: roleOf(u as User) })));
 });
 
 usersRouter.post('/', async (req, res) => {
@@ -145,15 +146,17 @@ usersRouter.post('/', async (req, res) => {
       username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Username: 3–30 letters, numbers, dot, dash or underscore'),
       name: zName(80),
       permissions: zPermissions.default([]),
+      is_admin: z.boolean().default(false),
       password: zPassword,
     })
     .parse(req.body);
+  const permissions = body.is_admin ? [...PERMISSIONS] : body.permissions;
   const hash = await bcrypt.hash(body.password, 12);
   const row = await tx(async (db) => {
-    const r = await one(db, 'INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, $3, $4) RETURNING id', [
-      body.username, body.name, body.permissions, hash,
+    const r = await one(db, 'INSERT INTO users (username, name, permissions, password_hash, is_admin) VALUES ($1, $2, $3, $4, $5) RETURNING id, is_admin', [
+      body.username, body.name, permissions, hash, body.is_admin,
     ]);
-    await audit(db, req.user.id, 'user.create', { username: body.username, permissions: body.permissions });
+    await audit(db, req.user.id, 'user.create', { username: body.username, ...(body.is_admin ? { admin: true } : { permissions }) });
     return r;
   });
   res.status(201).json(row);
@@ -165,10 +168,10 @@ usersRouter.patch('/:id', async (req, res) => {
     .object({ name: zName(80), permissions: zPermissions, active: z.boolean(), password: zPassword })
     .partial()
     .parse(req.body);
-  if (id === req.user.id && (body.active === false || (body.permissions && !isAdmin(body.permissions))))
-    throw new HttpError(400, "You can't disable yourself or remove your own ticks, because the app always needs an admin");
+  if (id === req.user.id && body.active === false) throw new HttpError(400, "You can't disable yourself, because the app always needs an admin");
   const hash = body.password ? await bcrypt.hash(body.password, 12) : null;
   await tx(async (db) => {
+    if (body.permissions && (await one(db, 'SELECT 1 FROM users WHERE id = $1 AND is_admin', [id]))) throw new HttpError(400, "An admin's permissions can't be changed");
     const row = await one(
       db,
       `UPDATE users SET name = coalesce($2, name), permissions = coalesce($3, permissions), active = coalesce($4, active),
@@ -187,7 +190,7 @@ export async function ensureAdmin() {
   if (await one(pool, 'SELECT 1 FROM users LIMIT 1')) return;
   const { username, password, name } = config.admin;
   if (password.length < 8) throw new Error('Set ADMIN_PASSWORD (at least 8 characters) in server/.env to create the first admin');
-  await pool.query(`INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, $4, $3) ON CONFLICT DO NOTHING`, [
+  await pool.query(`INSERT INTO users (username, name, permissions, password_hash, is_admin) VALUES ($1, $2, $4, $3, true) ON CONFLICT DO NOTHING`, [
     username, name, await bcrypt.hash(password, 12), [...PERMISSIONS],
   ]);
   console.log(`Created the first admin: ${username}`);

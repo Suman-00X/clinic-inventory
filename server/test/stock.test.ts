@@ -278,9 +278,7 @@ test('alerts are unread until opened, and never for what you did yourself', asyn
   await buy(m, '1', '20'); // own price change
   assert.equal(await unread(), 0);
   const r = await buyer.send('/entries', { type: 'purchase', date: today, supplierId: supplier, proofId: (await buyer.upload(PNG)).body.id, lines: [{ materialId: m, qty: '1', amount: '30' }] });
-  // Only whoever added it can change it: not even the admin.
   const theirs = `/entries/${r.body.entries[0].id}/adjustments`;
-  assert.equal((await c.send(theirs, { amount: '1', reason: 'typo' })).status, 403);
   assert.equal((await buyer.send(theirs, { amount: '1', reason: 'typo' })).status, 201);
   assert.equal(await unread(), 2);
   const { now, items } = (await c.get('/alerts')).body;

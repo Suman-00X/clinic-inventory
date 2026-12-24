@@ -37,12 +37,12 @@ test('each permission allows only its own kinds of entry', async () => {
   assert.deepEqual(await entry({ type: 'use', materialId: material, qty: '1', reasonId: meta.reasons[0].id }), ['admin', 'manager', 'user']);
 });
 
-test('only whoever added an entry can reverse it', async () => {
+test('only whoever added an entry, or an admin, can reverse it', async () => {
   const { id, created_by } = (await as.admin.get('/entries?type=use')).body.items[0];
   const author: string[] = [];
   for (const [role, c] of Object.entries(as)) if ((await c.get('/auth/me')).body.user.id === created_by) author.push(role);
   assert.equal(author.length, 1);
-  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), author);
+  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), [...new Set([...author, 'admin'])].sort());
 });
 
 test('whoever adds expenses can see and add to the lists; editing them and alerts need their own tick; only the admin pays', async () => {
@@ -112,7 +112,7 @@ test('bad input is a clear 400', async () => {
   assert.equal((await as.admin.post('/suppliers', { name: 'PARACETAMOL' })).status, 409);
 });
 
-test('the ticks decide the role, and all of them make an admin', async () => {
+test('the ticks decide the role; all of them give Admin*, and only a marked admin is an admin', async () => {
   const users = async () => Object.fromEntries((await as.admin.get('/users')).body.map((u: any) => [u.username, u]));
   const roles = Object.fromEntries(Object.entries(await users()).map(([k, u]: any) => [k, u.role]));
   assert.deepEqual(roles, { admin: 'Admin', purchaser: 'Purchaser', user: 'Staff', manager: 'Storekeeper', accounts: 'Manager', viewer: 'Read only' });
@@ -121,9 +121,23 @@ test('the ticks decide the role, and all of them make an admin', async () => {
   await as.admin.patch(path, { permissions: all.slice(0, 4) });
   assert.deepEqual([(await as.manager.get('/auth/me')).body.user.role, (await as.manager.get('/users')).status], ['Manager', 403]);
   await as.admin.patch(path, { permissions: all });
-  assert.deepEqual([(await as.manager.get('/auth/me')).body.user.role, (await as.manager.get('/users')).status], ['Admin', 200]);
+  assert.deepEqual([(await as.manager.get('/auth/me')).body.user.role, (await as.manager.get('/users')).status], ['Admin*', 403]);
   assert.equal((await as.admin.patch(path, { permissions: ['admin'] })).status, 400);
   await as.admin.patch(path, { permissions: ['purchase', 'use'] });
+
+  // Marked when added: every permission, which can't be changed afterwards.
+  const second = await as.admin.post('/users', { username: 'second', name: 'Second', is_admin: true, permissions: [], password: 'password-1' });
+  assert.equal(second.status, 201);
+  const boss = await s.login('second', 'password-1');
+  const me = (await boss.get('/auth/me')).body;
+  assert.deepEqual([me.user.role, me.user.permissions, me.can.admin], ['Admin', all, true]);
+  for (const c of [as.admin, boss]) assert.match((await c.patch(`/users/${second.body.id}`, { permissions: ['use'] })).body.error, /can't be changed/);
+  assert.equal((await as.admin.patch(`/users/${second.body.id}`, { name: 'Second Admin' })).status, 200);
+  // An existing user can't be turned into an admin.
+  await as.admin.patch(path, { is_admin: true, name: 'manager' });
+  assert.equal((await users()).manager.is_admin, false);
+  assert.equal((await as.manager.post('/users', { username: 'third', name: 'T', is_admin: true, password: 'password-1' })).status, 403);
+  await as.admin.patch(`/users/${second.body.id}`, { active: false });
 });
 
 test('only the admin names the hospital, and everyone sees it', async () => {
