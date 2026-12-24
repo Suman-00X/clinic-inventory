@@ -143,15 +143,6 @@ export function TrendChart({ data }: { data: Bucket[] }) {
           </Tip>
         )}
       </div>
-      <details>
-        <summary>Show data</summary>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Period</th><th className="r">Products</th><th className="r">Other</th><th className="r">Total</th></tr></thead>
-            <tbody>{data.map((d) => <tr key={d.from}><td><Link href={`/entries?type=purchase&from=${d.from}&to=${d.to}`}>{d.label}</Link></td><td className="r">{whole(d.stocked)}</td><td className="r">{whole(d.other)}</td><td className="r">{whole(d.stocked + d.other)}</td></tr>)}</tbody>
-          </table>
-        </div>
-      </details>
     </div>
   );
 }
