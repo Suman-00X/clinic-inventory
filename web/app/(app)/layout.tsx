@@ -28,13 +28,12 @@ function Side() {
     </>
   );
   return (
+    <>
+    <header className="ribbon">
+      <p>Welcome <b>{user.name}</b> ({user.role}){hospital && <> for <b>{hospital}</b></>}</p>
+      <button className="account-btn" popoverTarget="account" aria-label="Your account"><Icon name="user" /></button>
+    </header>
     <aside className="side">
-      <div className="brand">
-        <div>
-          <Link href="/">Welcome <b>{user.name}</b> <span className="muted">({user.role})</span></Link>
-          {hospital ? <span className="org">for <b>{hospital}</b></span> : can.admin && <Link className="org small" href="/settings?tab=organisation">+ Add organisation name</Link>}
-        </div>
-      </div>
       <nav aria-label="Main">{links.map(([h, l, icon, also]) => (
         <Link key={h} href={h} aria-current={under(h) || also.some(under) ? 'page' : undefined}>
           <span className="nav-icon"><Icon name={icon} />{h === '/alerts' && unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}<span className="sr"> new</span></span>}</span>{l}
@@ -44,13 +43,13 @@ function Side() {
       <div className="me wide">
         {account}
       </div>
-      <button className="account-btn" popoverTarget="account" aria-label="Your account"><Icon name="user" /></button>
       <div id="account" ref={menu} popover="auto" className="pop account">
         <div className="who-line"><b>{user.name}</b> <span className="muted">({user.role})</span></div>
         {can.admin && <Link href="/settings" onClick={() => menu.current?.hidePopover()}>Settings</Link>}{account}
       </div>
       {pw && <PasswordModal onClose={() => setPw(false)} />}
     </aside>
+    </>
   );
 }
 

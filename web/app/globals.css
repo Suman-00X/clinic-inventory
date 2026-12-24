@@ -25,7 +25,6 @@ a { color: var(--brand); } p { margin: 0 0 .75rem; }
 
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
 .side { background: var(--surface); border-right: 1px solid var(--line); padding: 1.1rem .75rem; display: flex; flex-direction: column; gap: .25rem; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: 0 .75rem 1.1rem; color: inherit; text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; } .brand a { display: inline-block; padding: .3rem 0; color: inherit; text-decoration: none; } .brand .org { display: block; color: var(--brand); } .brand a.org { text-decoration: underline; }
 .side nav { display: contents; }
 .side nav a, .settings-link { display: flex; align-items: center; gap: .75rem; padding: .65rem .75rem; border-radius: 10px; text-decoration: none; color: var(--ink); }
 .side nav a:hover, .settings-link:hover { background: var(--bg); } .side a[aria-current] { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
@@ -99,7 +98,7 @@ summary { cursor: pointer; color: var(--brand); font-size: .88rem; margin-top: .
   html { scroll-padding-bottom: 5rem; }
   .grid2 { grid-template-columns: minmax(0, 1fr); } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shell { display: block; padding-bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
-  .side { position: sticky; top: 0; z-index: 4; height: auto; flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--line); padding: .5rem 1rem; } .brand { padding: 0; }
+  .side { position: sticky; top: 0; z-index: 4; height: auto; flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--line); padding: .5rem 1rem; }
   .wide, .settings-link { display: none; }
   .account-btn { display: grid; place-items: center; margin-left: auto; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
   .side nav { display: flex; position: fixed; inset: auto 0 0; background: var(--surface); border-top: 1px solid var(--line); z-index: 5; padding: .25rem .25rem calc(.25rem + env(safe-area-inset-bottom)); }
@@ -323,3 +322,23 @@ a.kpi { color: inherit; text-decoration: none; } .table-wrap tr:not(.sub) > td {
 .table-wrap td.wraps { white-space: normal; }
 @media (min-width: 721px) and (max-width: 900px) { .table-wrap th, .table-wrap td { padding-inline: .5rem; } .table-wrap :is(th, td):first-child { padding-left: .8rem; } .table-wrap :is(th, td):last-child { padding-right: .8rem; } .table-wrap th.q { padding-right: calc(.5rem + var(--unit) + .35rem); } .table-wrap .q { --unit: 3.2rem; } }
 .group th > div { display: flex; align-items: center; justify-content: space-between; gap: .75rem; } .btn.add-btn { min-height: 32px; padding: .15rem .7rem .15rem .5rem; gap: .25rem; border-radius: 999px; border-color: var(--brand); background: var(--surface); color: var(--brand); font-size: .85rem; font-weight: 600; white-space: nowrap; } .btn.add-btn:hover { background: var(--brand); color: var(--surface); }
+
+/* ---------- The bar across the top: who is signed in, and for which organisation ---------- */
+:root { --ribbon: 2.5rem; } html { scroll-padding-top: calc(var(--ribbon) + .5rem); }
+.ribbon { grid-column: 1 / -1; position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: center; min-height: var(--ribbon); padding: .3rem 1.25rem; background: #115e59; color: #fff; font-size: .95rem; line-height: 1.3; } .ribbon p { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.shell { grid-template-rows: auto 1fr; } .side { top: var(--ribbon); height: calc(100vh - var(--ribbon)); }
+.slip { top: calc(var(--ribbon) + 1rem); }
+@media (min-width: 901px) { .table-wrap thead th { top: var(--ribbon); } }
+@media (max-width: 900px) {
+  :root { --ribbon: 3.1rem; } .side { display: contents; } .ribbon { justify-content: space-between; gap: .75rem; padding: .3rem 1rem; } .ribbon p { text-align: left; }
+  .ribbon .account-btn { flex: none; width: 40px; height: 40px; border-color: rgb(255 255 255 / .45); background: none; color: #fff; } .account { inset: 3.5rem .75rem auto auto; }
+}
+
+/* ---------- Settings on a phone: a compact card for each user and log line ---------- */
+.load-body > .sort-bar { margin: .75rem .85rem; }
+@media (max-width: 720px) {
+  .table-wrap .stack tr:not(.sub) > td { height: auto; } .plain li { align-items: center; }
+  .stack.perms tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: .1rem .75rem; } .stack.perms td { width: auto; min-width: 0; } .stack.perms td.who { grid-area: 1 / 1 / 2 / 3; padding: 0 4rem .3rem 0 !important; } .stack.perms td.edit { grid-area: 1 / 2 / 2 / 3; align-self: start; } .stack.perms .edit .link { min-height: 40px; padding-inline: .5rem; margin-right: -.5rem; } .stack.perms .is-admin .tick { display: none; }
+  .stack.log tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .75rem; align-items: baseline; } .stack.log td { min-width: 0; overflow-wrap: anywhere; }
+  .stack.log td:nth-child(1) { grid-area: 1 / 2; font-size: .82rem; color: var(--muted); } .stack.log td:nth-child(3) { grid-area: 1 / 1; font-weight: 600; } .stack.log td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; font-size: .88rem; } .stack.log td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; } .stack.log td:empty { display: none; }
+}

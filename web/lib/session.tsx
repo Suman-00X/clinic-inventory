@@ -21,6 +21,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); };
   }, []);
   if (error) return <p className="alert center-note">{error}</p>;
-  if (!session) return <div className="shell"><aside className="side"></aside><main><Loading /></main></div>;
+  if (!session) return <div className="shell"><div className="ribbon" /><aside className="side"></aside><main><Loading /></main></div>;
   return <Ctx.Provider value={{ ...session, unread, setHospital: (hospital) => setSession({ ...session, hospital }) }}>{children}</Ctx.Provider>;
 }
