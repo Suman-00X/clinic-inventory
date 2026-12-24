@@ -1,5 +1,5 @@
 # The website. In Netlify: leave the base directory empty, set the package directory
-# to "web", and add API_URL (the Render address, without a slash at the end).
+# to "web". The API address is in web/.env.production.
 [build]
   command = "npm run build -w web"
   publish = "web/.next"

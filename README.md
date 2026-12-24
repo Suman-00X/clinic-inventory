@@ -15,7 +15,7 @@ npm run dev                          # web: http://localhost:3100, API: http://l
 
 Tables are created on first start, and so is the admin from `server/.env`. After that, change passwords inside the app: editing `.env` won't change an existing admin.
 
-**Production:** `npm run build && npm start` behind HTTPS, with `COOKIE_SECURE=true`. Set `API_URL` when building the web app if the API runs elsewhere. Only the web app needs to be public.
+**Production:** `npm run build && npm start` behind HTTPS, with `COOKIE_SECURE=true`. Production builds use the API address in `web/.env.production`; to use a local API instead, build with `API_URL=http://localhost:4100 npm run build`. Only the web app needs to be public.
 
 **Try it with sample data** (in a separate database, because entries can't be deleted):
 
@@ -31,7 +31,7 @@ Sign in as `admin` / `demo-admin`, or `procurement`, `manager`, `accountant` or 
 ## Deploy: Render + Netlify
 
 1. **Render:** New → Blueprint → this repo. It reads `render.yaml` and asks for the secrets. Use the same region as the database.
-2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and add `API_URL` = the Render address. It is read at build time, so redeploy after changing it.
+2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and deploy. The Render address is in `web/.env.production`; it is read at build time, so rebuild after changing it.
 
 ## Proofs and Cloudinary
 
