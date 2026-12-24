@@ -1,9 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useRef, useState, type FormEvent } from 'react';
+import BackLink from '@/components/BackLink';
+import DayPicker from '@/components/DayPicker';
 import Icon from '@/components/Icon';
-import QuickAdd, { categoryOptions, type Kind } from '@/components/QuickAdd';
+import ProductPicker from '@/components/ProductPicker';
+import QuickAdd, { type Kind } from '@/components/QuickAdd';
 import Loading from '@/components/Loader';
 import Select, { toOptions } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, RequiredNote, type Proof } from '@/components/ui';
@@ -11,8 +14,8 @@ import { api, useApi } from '@/lib/api';
 import { day, money, toPaise, toQty, uuid } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
-type Line = { key: string; categoryId: string; materialId: string; qty: string; amount: string; batchNo: string; expiry: string };
-const blank = (o: Partial<Line> = {}): Line => ({ key: uuid(), categoryId: '', materialId: '', qty: '', amount: '', batchNo: '', expiry: '', ...o });
+type Line = { key: string; categoryId: string; materialId: string; qty: string; amount: string; expiry: string };
+const blank = (o: Partial<Line> = {}): Line => ({ key: uuid(), categoryId: '', materialId: '', qty: '', amount: '', expiry: '', ...o });
 
 export default function AddPage() {
   return <Suspense><Add /></Suspense>;
@@ -28,12 +31,15 @@ function Add() {
   if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
-      <header className="hero add"><span className="hero-icon"><Icon name="plus" size={28} /></span><div><h1>Add expense</h1><p>Record a bill for products, repairs, rent or anything else you paid for.</p></div></header>
-      {saved.length > 0 && <p className="done" role="status">Saved {saved.map((s, i) => <span key={s.id}>{i > 0 && ', '}<Link href={`/entries/${s.id}`}>#{s.serial}</Link></span>)}. <Link href="/bills">See what you are owed</Link></p>}
+      <BackLink fallback="/stock" />
+      <h1 className="form-title">Add expense</h1>
+      {saved.length > 0 && <div className="saved" role="status"><span className="saved-icon"><Icon name="check" size={22} /></span><div><b>Saved {saved.map((s, i) => <span key={s.id}>{i > 0 && ', '}<Link href={`/entries/${s.id}`}>#{s.serial}</Link></span>)}</b><span><Link href="/bills">See what you are owed</Link>, or add another bill below.</span></div></div>}
       <BillForm key={round} meta={meta} reloadMeta={reload} product={round ? '' : params.get('product') ?? ''} onSaved={(e) => { setSaved(e); setRound(round + 1); void reload(); window.scrollTo(0, 0); }} />
     </>
   );
 }
+
+type Problem = { at: string; line?: string; text: string } | null;
 
 function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta: () => Promise<void>; product: string; onSaved: (e: any[]) => void }) {
   const find = (id: string) => meta.materials.find((m: any) => String(m.id) === id);
@@ -46,39 +52,55 @@ function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMet
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [problem, setProblem] = useState<Problem>(null);
+  // One item is open at a time; the others fold into a line.
+  const [open, setOpen] = useState(lines[0].key);
+  const form = useRef<HTMLFormElement>(null);
   const [requestId] = useState(uuid);
   const text = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
-  const edit = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const edit = (key: string, patch: Partial<Line>) => { setProblem(null); setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); };
 
   const total = lines.reduce((s, l) => s + (toPaise(l.amount) ?? 0), 0);
   // An expense such as rent never enters the inventory, so it has no quantity and needs no supplier.
   const isOther = (l: Line) => category(l.categoryId)?.stocked === false;
   const supplierNeeded = !lines.every(isOther);
 
-  function check(): string {
-    if (supplierNeeded && !f.supplierId) return 'Choose a supplier';
-    for (const [i, l] of lines.entries()) {
-      const at = lines.length > 1 ? ` in item ${i + 1}` : '';
-      if (!l.categoryId) return `Choose a category${at}`;
-      if (!l.materialId) return `Choose a product${at}`;
-      if (!isOther(l) && !toQty(l.qty)) return `Enter a valid quantity${at}`;
-      if (!toPaise(l.amount)) return `Enter a valid price${at}`;
-      if (!isOther(l) && find(l.materialId)?.track_expiry && !l.expiry) return `Enter the expiry date${at}`;
+  /** The first thing missing, and the field it belongs to. */
+  function check(): Problem {
+    if (supplierNeeded && !f.supplierId) return { at: 'supplier', text: 'Choose who you paid' };
+    if (!f.date) return { at: 'date', text: 'Choose the bill date' };
+    for (const l of lines) {
+      if (!l.materialId) return { at: 'product', line: l.key, text: l.categoryId ? 'Choose a product' : 'Choose a category, then a product' };
+      if (!isOther(l) && !toQty(l.qty)) return { at: 'qty', line: l.key, text: 'Enter a quantity greater than 0' };
+      if (!toPaise(l.amount)) return { at: 'amount', line: l.key, text: 'Enter the price' };
+      if (!isOther(l) && find(l.materialId)?.track_expiry && !l.expiry) return { at: 'expiry', line: l.key, text: 'Enter the expiry date' };
     }
-    return '';
+    return null;
   }
+  const bad = (at: string, line?: string) => (problem?.at === at && problem.line === line ? problem.text : undefined);
   function submit(e: FormEvent) {
     e.preventDefault();
-    const msg = check();
-    setError(msg);
-    if (!msg) setReview(true);
+    const found = check();
+    setProblem(found);
+    if (!found) return setReview(true);
+    if (found.line) setOpen(found.line);
+    setTimeout(() => {
+      const el = form.current?.querySelector('.field-error');
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.parentElement?.querySelector<HTMLElement>('input, .select-btn')?.focus({ preventScroll: true });
+    }, 30);
+  }
+  function another() {
+    const l = blank();
+    setLines([...lines, l]);
+    setOpen(l.key);
   }
   async function save() {
     setBusy(true);
     try {
       const body = {
         type: 'purchase', requestId, proofId: proof?.id, ...f, supplierId: f.supplierId || null,
-        lines: lines.map((l) => (isOther(l) ? { materialId: l.materialId, amount: l.amount } : { materialId: l.materialId, qty: l.qty, amount: l.amount, batchNo: l.batchNo, expiry: l.expiry || null })),
+        lines: lines.map((l) => (isOther(l) ? { materialId: l.materialId, amount: l.amount } : { materialId: l.materialId, qty: l.qty, amount: l.amount, expiry: l.expiry || null })),
       };
       onSaved((await api('/entries', { body })).entries);
     } catch (e) {
@@ -99,65 +121,65 @@ function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMet
   const supplier = meta.suppliers.find((x: any) => String(x.id) === f.supplierId);
   return (
     <>
-      <form className="entry-form" onSubmit={submit} noValidate>
-        <div>
-          <section className="card step"><h2><span className="step-no">1</span>Who did you pay?</h2>
-            <div className="cols">
-              <Field label="Supplier" required={supplierNeeded}><Select what="supplier" placeholder={supplierNeeded ? 'Choose a supplier' : 'None'} empty={supplierNeeded ? undefined : 'None'} value={f.supplierId} onChange={(v) => setF({ ...f, supplierId: v })} onNew={() => setAdding({ kind: 'supplier' })} options={toOptions(meta.suppliers.filter((x: any) => x.active))} /></Field>
-              <Field label="Bill date" required><input type="date" max={meta.today} {...text('date')} /></Field>
-            </div>
+      <form ref={form} className="entry-form" onSubmit={submit} noValidate>
+        <div className="entry-main">
+          <section className="card who-when">
+            <Field label="Who did you pay?" required={supplierNeeded} error={bad('supplier')}><Select what="supplier" placeholder={supplierNeeded ? 'Choose a supplier' : 'No supplier'} empty={supplierNeeded ? undefined : 'No supplier'} value={f.supplierId} onChange={(v) => { setProblem(null); setF({ ...f, supplierId: v }); }} onNew={() => setAdding({ kind: 'supplier' })} options={toOptions(meta.suppliers.filter((x: any) => x.active))} /></Field>
+            <DayPicker label="Bill date" today={meta.today} value={f.date} onChange={(date) => { setProblem(null); setF({ ...f, date }); }} error={bad('date')} />
           </section>
 
-          <section className="card step"><h2><span className="step-no">2</span>What did you buy?</h2>
-            {lines.map((l, i) => {
-              const m = find(l.materialId), q = toQty(l.qty), a = toPaise(l.amount);
-              const other = isOther(l);
-              const each = m && !other && q && a ? Math.round(a / q) : null;
-              const up = each !== null && m.last_price && each > m.last_price;
-              return (
-                <div className={`line ${other ? 'is-other' : ''}`} key={l.key}>
-                  <div className="line-head"><b>Item {i + 1}</b>{lines.length > 1 && <button type="button" className="link bad" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Remove</button>}</div>
-                  <div className="cols">
-                    <Field label="Category" required>
-                      <Select what="category" placeholder="Choose a category" value={l.categoryId} onChange={(v) => v !== l.categoryId && edit(l.key, { categoryId: v, materialId: '' })} onNew={() => setAdding({ kind: 'category', line: l.key })}
-                        options={categoryOptions(meta.categories.filter((c: any) => c.active))} />
-                    </Field>
-                    <Field label="Product" required>
-                      <Select what="product" disabled={!l.categoryId} placeholder={l.categoryId ? 'Choose a product' : 'Choose a category first'} value={l.materialId} onChange={(v) => edit(l.key, { materialId: v })} onNew={() => setAdding({ kind: 'product', line: l.key, record: { category_id: l.categoryId } })}
-                        options={toOptions(meta.materials.filter((x: any) => x.active && String(x.category_id) === l.categoryId))} />
-                    </Field>
+          {lines.map((l, i) => {
+            const m = find(l.materialId), q = toQty(l.qty), a = toPaise(l.amount);
+            const other = isOther(l);
+            const each = m && !other && q && a ? Math.round(a / q) : null;
+            const last = each !== null && m.last_price ? each - m.last_price : null;
+            const remove = lines.length > 1 && <button type="button" className="link bad" onClick={() => { const rest = lines.filter((x) => x.key !== l.key); setLines(rest); if (open === l.key) setOpen(rest.at(-1)!.key); }}>Remove</button>;
+            if (open !== l.key) return (
+              <section className="card folded" key={l.key}>
+                <button type="button" className="folded-open" onClick={() => setOpen(l.key)}><span className="item-no">{i + 1}</span><span><b>{m?.name ?? 'Item not finished'}</b><small>{!other && l.qty ? `${l.qty} ${m?.unit ?? ''}` : category(l.categoryId)?.name ?? 'Tap to continue'}</small></span><strong>{money(a ?? 0)}</strong></button>{remove}
+              </section>
+            );
+            return (
+              <section className="card item" key={l.key}>
+                <div className="item-head"><h2>{lines.length > 1 ? `Item ${i + 1}` : 'What did you buy?'}</h2>{remove}</div>
+                <ProductPicker categories={meta.categories.filter((c: any) => c.active)} category={l.categoryId} value={l.materialId} error={bad('product', l.key)}
+                  products={meta.materials.filter((x: any) => x.active && String(x.category_id) === l.categoryId)}
+                  onCategory={(v) => edit(l.key, { categoryId: v, materialId: '' })} onProduct={(v) => edit(l.key, { materialId: v })}
+                  onNewCategory={() => setAdding({ kind: 'category', line: l.key })} onNewProduct={() => setAdding({ kind: 'product', line: l.key, record: { category_id: l.categoryId } })} />
+                {m && (
+                  <div className="numbers">
+                    {!other && <Field label="Quantity" required error={bad('qty', l.key)}><span className="with-unit"><input className="big" inputMode="decimal" placeholder="0" value={l.qty} onChange={(e) => edit(l.key, { qty: e.target.value })} /><i>{m.unit}</i></span></Field>}
+                    <Field label={other ? 'Price' : 'Total price'} required error={bad('amount', l.key)}><span className="rupee"><input className="big" inputMode="decimal" placeholder="0" value={l.amount} onChange={(e) => edit(l.key, { amount: e.target.value })} /></span></Field>
+                    {!other && <Field label="Expiry date" required={m.track_expiry} hint={m.track_expiry ? undefined : 'optional'} error={bad('expiry', l.key)}><input type="date" value={l.expiry} onChange={(e) => edit(l.key, { expiry: e.target.value })} /></Field>}
                   </div>
-                  <div className="cols">
-                    {!other && <Field label={`Quantity${m ? ` (${m.unit})` : ''}`} required><input className="big" inputMode="decimal" placeholder="0" value={l.qty} onChange={(e) => edit(l.key, { qty: e.target.value })} /></Field>}
-                    <Field label={other ? 'Price' : 'Total price'} required><span className="rupee"><input className="big" inputMode="decimal" placeholder="0" value={l.amount} onChange={(e) => edit(l.key, { amount: e.target.value })} /></span></Field>
-                  </div>
-                  {m && each !== null && (
-                    <p className={`price-note ${!m.last_price || each === m.last_price ? '' : up ? 'up' : 'down'}`}>
-                      <b>{money(each)} per {m.unit}</b>
-                      <span>{!m.last_price ? 'First time bought' : each === m.last_price ? 'Same price as last time' : `${up ? '▲' : '▼'} ${money(Math.abs(each - m.last_price))} ${up ? 'more' : 'less'} than on ${day(m.last_bought)}`}</span>
-                    </p>
-                  )}
-                  {!other && <div className="cols">
-                    <Field label="Expiry date" required={m?.track_expiry}><input type="date" value={l.expiry} onChange={(e) => edit(l.key, { expiry: e.target.value })} /></Field>
-                    <Field label="Batch number"><input maxLength={60} value={l.batchNo} onChange={(e) => edit(l.key, { batchNo: e.target.value })} /></Field>
-                  </div>}
-                </div>
-              );
-            })}
-            <button type="button" className="btn add-line" disabled={lines.length >= 50} onClick={() => setLines([...lines, blank()])}><Icon name="plus" size={18} />Add another item</button>
-          </section>
-
-          <section className="card step"><h2><span className="step-no">3</span>Attach the bill <span className="muted small">optional</span></h2>
-            <ProofInput label="Bill" value={proof} onChange={setProof} onBusy={setUploading} />
-            <Field label="Notes"><textarea rows={2} maxLength={500} placeholder="Anything worth remembering" {...text('note')} /></Field>
-          </section>
+                )}
+                {each !== null && (
+                  <p className={`price-note ${!last ? '' : last > 0 ? 'up' : 'down'}`}>
+                    <b>{money(each)} per {m.unit}</b>
+                    <span>{last === null ? 'First time bought' : !last ? 'Same price as last time' : `${last > 0 ? '▲' : '▼'} ${money(Math.abs(last))} ${last > 0 ? 'more' : 'less'} than on ${day(m.last_bought)}`}</span>
+                  </p>
+                )}
+              </section>
+            );
+          })}
+          <button type="button" className="btn add-line" disabled={lines.length >= 50} onClick={another}><Icon name="plus" size={18} />Add another item to this bill</button>
         </div>
 
-        <aside className="summary">
-          <div className="summary-total"><span>Total</span><strong>{money(total)}</strong><span>{supplier?.name ?? 'No supplier yet'} · {day(f.date)}</span></div>
-          <ul>{lines.map((l) => <li key={l.key}><span>{find(l.materialId)?.name || 'Item not chosen yet'}{!isOther(l) && l.qty && <small>{l.qty} {find(l.materialId)?.unit}</small>}</span><b>{money(toPaise(l.amount) ?? 0)}</b></li>)}</ul>
+        <aside className="slip">
+          <div className="slip-paper">
+            <div className="slip-head"><small>Bill from</small><b>{supplier?.name ?? (supplierNeeded ? 'Choose a supplier' : 'No supplier')}</b><small>{f.date ? day(f.date) : 'No date'}</small></div>
+            <ul>{lines.map((l) => <li key={l.key} className={l.materialId ? '' : 'is-empty'}><span>{find(l.materialId)?.name || 'Your item will show here'}{!isOther(l) && l.qty && l.materialId && <small>{l.qty} {find(l.materialId)?.unit}</small>}</span><b>{l.amount ? money(toPaise(l.amount) ?? 0) : ''}</b></li>)}</ul>
+            <div className="slip-total"><span>Total</span><strong>{money(total)}</strong></div>
+          </div>
+          <div className="card extras">
+            <ProofInput label="Bill photo" value={proof} onChange={setProof} onBusy={setUploading} />
+            <Field label="Note" hint="optional"><textarea rows={2} maxLength={500} {...text('note')} /></Field>
+          </div>
+          <div className="act">
+            <div className="act-sum"><small>Total</small><b>{money(total)}</b></div>
+            <button className="btn primary" disabled={uploading}>{uploading ? 'Uploading…' : 'Review and save'}</button>
+          </div>
           <Alert>{error}</Alert>
-          <button className="btn primary wide-btn" disabled={uploading}>{uploading ? 'Uploading the bill…' : 'Check and save'}</button>
           <RequiredNote />
         </aside>
       </form>
@@ -169,7 +191,7 @@ function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMet
             <div className="total"><span>Total</span><span>{money(total)}</span></div>
           </div>
           <p className="muted small">{day(f.date)}{proof ? ' · Proof attached' : ' · No proof attached'} · The admin pays you back; see Bills</p>
-          <p className="note">Once saved, this can't be edited. A mistake is fixed with a reversal or correction under it, and the admin is told.</p>
+          <p className="note">Once saved, this can't be edited. A mistake is fixed with a correction under it, and the admin is told.</p>
           <div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => setReview(false)}>Back</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Confirm and save'}</button></div>
         </Modal>
       )}

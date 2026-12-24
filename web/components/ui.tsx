@@ -6,11 +6,12 @@ import Icon from './Icon';
 export const Star = () => <span className="star" aria-hidden="true">*</span>;
 export const RequiredNote = () => <p className="muted small"><Star /> must be filled in</p>;
 
-export function Field({ label, hint, required, children }: { label: string; hint?: ReactNode; required?: boolean; children: ReactNode }) {
+export function Field({ label, hint, required, error, children }: { label: string; hint?: ReactNode; required?: boolean; error?: string; children: ReactNode }) {
   return (
-    <label className="field">
+    <label className={`field ${error ? 'has-error' : ''}`}>
       <span className="label">{label}{required && <Star />} {hint && <span className="muted">{hint}</span>}</span>
       {children}
+      {error && <span className="field-error" role="alert">{error}</span>}
     </label>
   );
 }
