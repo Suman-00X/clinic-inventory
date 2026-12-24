@@ -33,6 +33,7 @@ export default function ProductsPage() {
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
   if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   const Change = ({ kind, row }: { kind: 'category' | 'product'; row: any }) => can.lists && <><button className="link" aria-label={`Edit ${row.name}`} onClick={() => setEdit({ kind, record: row })}>Edit</button><button className="link bad" aria-label={`Delete ${row.name}`} onClick={() => setDel({ kind, row })}>Delete</button></>;
+  const Add = ({ c }: { c: any }) => c.active && can.purchase && <button className="btn small add-btn" aria-label={`Add a product to ${c.name}`} onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}><Icon name="plus" size={14} />Add</button>;
   const has = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
   const nameOf = (id: number) => meta.categories.find((c: any) => c.id === id)?.name ?? '';
   const { rows, allowed } = facets(meta.materials.filter((m: any) => has(m.name) || has(nameOf(m.category_id))), { category: (m: any) => [String(m.category_id)], status: (m: any) => [m.active ? 'on' : 'off'] }, { category: cat, status });
@@ -65,7 +66,11 @@ export default function ProductsPage() {
               <thead><tr><th>{stocked ? 'Product' : 'Expense'}</th>{stocked && <><th className="hide-s">Unit</th><Th t={t} k="low" className="r hide-s" /><Th t={t} k="price" className="r" /></>}<th><span className="sr">Change</span></th></tr></thead>
               <tbody>{paged(lines, t).map(({ c, m }, i, page) => (
                 <Fragment key={m ? `p${m.id}` : `c${c.id}`}>
-                  {c !== page[i - 1]?.c && <tr className="sub group"><th scope="rowgroup">{c.name} {!c.active && <span className="tag">Inactive</span>}{c.active && can.purchase && <button className="link small" aria-label={`Add a product to ${c.name}`} onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}>+ Add</button>}</th>{stocked && <><td className="hide-s" /><td className="hide-s" /><td /></>}<td className="r acts"><Change kind="category" row={c} /></td></tr>}
+                  {c !== page[i - 1]?.c && <tr className="sub group">
+                    <th scope="rowgroup"><div><span>{c.name} {!c.active && <span className="tag">Inactive</span>}</span>{!stocked && <Add c={c} />}</div></th>
+                    {stocked && <><td className="hide-s" /><td className="hide-s" /><td className="r"><Add c={c} /></td></>}
+                    <td className="r acts"><Change kind="category" row={c} /></td>
+                  </tr>}
                   {m && <tr>
                     <td>{stocked ? <Link className="name" href={`/products/${m.id}`}>{m.name}</Link> : <span className="name">{m.name}</span>} {!m.active && <span className="tag">Inactive</span>}{stocked && <div className="small muted show-s">per {m.unit}</div>}</td>
                     {stocked && <><td className="hide-s muted">{m.unit}</td><td className="r hide-s">{m.min_stock > 0 ? num(m.min_stock) : <span className="muted">–</span>}</td><td className="r">{m.last_price ? cash(m.last_price) : <span className="muted">–</span>}</td></>}
