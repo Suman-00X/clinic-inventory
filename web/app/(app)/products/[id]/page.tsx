@@ -20,8 +20,8 @@ export default function ProductPage() {
   // An expense such as rent has no stock or unit price: its transactions say it all.
   const expense = data && !data.product.unit;
   useEffect(() => { if (expense) router.replace(`/entries?material=${id}`); }, [expense]);
-  const cols: Cols = { date: ['Date', true], supplier: ['Supplier'], qty: ['Quantity', true], price: [`Per ${data?.product?.unit ?? 'unit'}`, true], change: ['Change', true], total: ['Total', true] };
-  const t = useTable(`product${id}`, cols, 'date');
+  const cols: Cols = { date: 'Date', supplier: 'Supplier', qty: 'Quantity', price: `Per ${data?.product?.unit ?? 'unit'}`, change: 'Change', total: 'Total' };
+  const t = useTable(`product${id}`, cols, '-date');
   if (!data || expense) return error ? <Alert>{error}</Alert> : <Loading />;
   const { product: p, history } = data;
   const prices = history.map((h: any) => h.price);

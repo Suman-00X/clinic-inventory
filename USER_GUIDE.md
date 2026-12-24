@@ -85,7 +85,7 @@ Choose **Take out** when something leaves the shelf. Tap the category and the pr
 - Expired stock can't be **Used**. Take it out as **Wastage**.
 - If the shelf has less than the app says, take the difference out with a reason such as "Count shortage". If it has more, look for a wrong transaction and correct it.
 
-**Sorting and pages:** click a column heading to sort by it, and again to reverse it. The arrow shows the direction: up for lowest first, down for highest first. On a phone, use **Sort** above the list. Lists show 20 rows at a time, with page numbers at the bottom.
+**Sorting and pages:** click a column heading once for ascending (↑), again for descending (↓), and a third time to go back to the normal order. On a phone, use **Sort** above the list. Lists show 20 rows at a time, with page numbers at the bottom.
 
 **Products** are in two tables, **Physical goods** and **Other expenses**, grouped by category.
 
@@ -96,7 +96,7 @@ Choose **Take out** when something leaves the shelf. Tap the category and the pr
 Whoever adds a bill has already paid the supplier, so the clinic owes **that person**, not the supplier.
 
 - **Bills** shows what each person is owed. Click a person to see their bills.
-- The admin chooses **Pay all** to settle everything for one person, or **Mark paid** for one bill. The payment mode, note and proof are optional.
+- The admin chooses **Mark paid** on each bill. The payment mode, note and proof are optional.
 - **Undo** takes it back if the wrong bill was marked.
 - The red line on the Dashboard shows the admin the total to pay, and shows you what you are owed.
 

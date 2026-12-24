@@ -18,7 +18,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
-const COLS: Cols = { name: ['Supplier'], phone: ['Phone'], gstin: ['GSTIN'], last: ['Last purchase', true], bills: ['Bills', true], bought: ['Bought', true] };
+const COLS: Cols = { name: 'Supplier', phone: 'Phone', gstin: 'GSTIN', last: 'Last purchase', bills: 'Bills', bought: 'Bought' };
 
 export default function SuppliersPage() {
   const { can } = useSession();

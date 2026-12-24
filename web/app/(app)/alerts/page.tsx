@@ -33,7 +33,7 @@ export default function AlertsPage() {
   const run = useRef(0);
   const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['kind', kind], ...Object.entries(f), ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
-  const t = useTable('alerts', { at: ['Date', true] }, 'at', query);
+  const t = useTable('alerts', { at: 'Date' }, '-at', query);
   async function load() {
     const id = ++run.current;
     setLoading(true);

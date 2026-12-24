@@ -4,12 +4,12 @@ import { num } from '@/lib/format';
 import { PAGE, type Table } from '@/lib/table';
 import Icon from './Icon';
 
-/** A heading that sorts its column: up arrow for lowest first, down arrow for highest first. */
+/** A heading that sorts its column: ascending (up arrow), then descending (down arrow), then back to normal. */
 export function Th({ t, k, className }: { t: Table; k: string; className?: string }) {
-  const on = t.key === k;
+  const on = t.chosen === k;
   return (
     <th className={className} aria-sort={on ? (t.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-      <button type="button" className={`sort ${on ? t.dir : ''}`} onClick={() => t.sort(k)}>{t.cols[k][0]}
+      <button type="button" className={`sort ${on ? t.dir : ''}`} onClick={() => t.click(k)}>{t.cols[k]}
         <svg viewBox="0 0 10 14" width="9" height="13" aria-hidden="true"><path className="up" d="M5 1l4 5H1z" /><path className="down" d="M5 13L1 8h8z" /></svg>
       </button>
     </th>
@@ -20,8 +20,8 @@ export function Th({ t, k, className }: { t: Table; k: string; className?: strin
 export function SortBar({ t }: { t: Table }) {
   return (
     <div className="sort-bar">
-      <select aria-label="Sort by" value={t.key} onChange={(e) => t.sort(e.target.value)}>{Object.entries(t.cols).map(([k, [label]]) => <option key={k} value={k}>Sort: {label}</option>)}</select>
-      <button type="button" className="btn small" aria-label={t.dir === 'asc' ? 'Lowest first. Switch to highest first' : 'Highest first. Switch to lowest first'} onClick={() => t.sort(t.key, t.dir === 'asc' ? 'desc' : 'asc')}>{t.dir === 'asc' ? '↑' : '↓'}</button>
+      <select aria-label="Sort by" value={t.chosen} onChange={(e) => t.sort(e.target.value)}><option value="">Sort: Normal order</option>{Object.entries(t.cols).map(([k, label]) => <option key={k} value={k}>Sort: {label}</option>)}</select>
+      {t.chosen && <button type="button" className="btn small" aria-label={t.dir === 'asc' ? 'Lowest first. Switch to highest first' : 'Highest first. Switch to lowest first'} onClick={() => t.sort(t.chosen, t.dir === 'asc' ? 'desc' : 'asc')}>{t.dir === 'asc' ? '↑' : '↓'}</button>}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
 }
 
-const COLS: Cols = { serial: ['No.', true], date: ['Date', true], product: ['Product'], type: ['Type'], by: ['Added by'], qty: ['Quantity', true], price: ['Price', true] };
+const COLS: Cols = { serial: 'No.', date: 'Date', product: 'Product', type: 'Type', by: 'Added by', qty: 'Quantity', price: 'Price' };
 
 function Entries() {
   const { can } = useSession();
@@ -45,7 +45,7 @@ function Entries() {
   // A clicked name can change the search from outside the box.
   useEffect(() => setQ(params.get('q') ?? ''), [params.get('q')]);
 
-  const t = useTable('entries', COLS, 'date', filter);
+  const t = useTable('entries', COLS, '-date', filter);
   async function load() {
     const id = ++run.current;
     setLoading(true);

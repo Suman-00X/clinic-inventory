@@ -22,7 +22,7 @@ export default function StockPage() {
   return <Suspense><Stock /></Suspense>;
 }
 
-const COLS: Cols = { name: ['Product'], category: ['Category'], status: ['Status'], in: ['In', true], out: ['Out', true], stock: ['In stock', true], value: ['Value', true], expiry: ['Next expiry'] };
+const COLS: Cols = { name: 'Product', category: 'Category', status: 'Status', in: 'In', out: 'Out', stock: 'In stock', value: 'Value', expiry: 'Next expiry' };
 
 function Stock() {
   const { can } = useSession();

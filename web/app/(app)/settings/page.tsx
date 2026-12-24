@@ -38,7 +38,7 @@ function Settings() {
   );
 }
 
-const PEOPLE: Cols = { name: ['User'] };
+const PEOPLE: Cols = { name: 'User' };
 function Users() {
   const t = useTable('users', PEOPLE, 'name');
   const { user } = useSession();
@@ -122,7 +122,7 @@ function Reasons() {
   );
 }
 
-const LOG: Cols = { when: ['When', true], who: ['Who'], action: ['Action'] };
+const LOG: Cols = { when: 'When', who: 'Who', action: 'Action' };
 function Audit() {
   const NONE = { user: '', action: '', q: '' };
   const [f, setF] = useState(NONE);
@@ -139,7 +139,7 @@ function Audit() {
     const t = setTimeout(() => setF((o) => (o.q === typed.trim() ? o : { ...o, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
-  const t = useTable('audit', LOG, 'when', query);
+  const t = useTable('audit', LOG, '-when', query);
   async function load() {
     const id = ++run.current;
     setLoading(true);

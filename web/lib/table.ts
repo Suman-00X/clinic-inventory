@@ -3,25 +3,31 @@ import { useKept } from './back';
 
 export const PAGE = 20;
 type Dir = 'asc' | 'desc';
-/** Column key -> its heading, and whether it holds numbers or dates (those start with the highest). */
-export type Cols = Record<string, readonly [label: string, high?: boolean]>;
+/** Column key -> its heading. */
+export type Cols = Record<string, string>;
 export type Table = ReturnType<typeof useTable>;
 
-/** Which page a table is on and how it is sorted. A change of `filter` goes back to page 1; Back finds it as it was left. */
-export function useTable(name: string, cols: Cols, first: string, filter = '') {
-  const start: Dir = cols[first][1] ? 'desc' : 'asc';
-  const [s, set] = useKept(`${name}.table`, { key: first, dir: start, page: 1, filter });
+/**
+ * Which page a table is on and how it is sorted. `normal` is its order when no column is chosen, such as '-date' for newest first.
+ * A change of `filter` goes back to page 1; Back finds it as it was left.
+ */
+export function useTable(name: string, cols: Cols, normal: string, filter = '') {
+  const [s, set] = useKept(`${name}.table`, { key: '', dir: 'asc' as Dir, page: 1, filter });
   const page = s.filter === filter ? s.page : 1;
+  const by = s.key || normal.replace('-', '');
+  const dir: Dir = s.key ? s.dir : normal.startsWith('-') ? 'desc' : 'asc';
+  const sort = (key: string, dir: Dir = 'asc') => set({ key, dir, page: 1, filter });
   return {
-    cols, key: s.key, dir: s.dir, page, query: `sort=${s.key}&dir=${s.dir}&page=${page}`,
+    cols, by, dir, page, chosen: s.key, query: `sort=${by}&dir=${dir}&page=${page}`, sort,
     go: (page: number) => set({ ...s, page, filter }),
-    sort: (key: string, dir?: Dir) => set({ key, dir: dir ?? (key === s.key ? (s.dir === 'asc' ? 'desc' : 'asc') : cols[key][1] ? 'desc' : 'asc'), page: 1, filter }),
+    /** Each click on a heading: ascending, descending, then back to normal. */
+    click: (key: string) => (key !== s.key ? sort(key) : s.dir === 'asc' ? sort(key, 'desc') : sort('')),
   };
 }
 
 /** Sorts rows that are already in the browser. Blanks stay last either way. */
 export function sorted<T>(rows: T[], t: Table, value: Record<string, (r: T) => string | number | null | undefined>) {
-  const of = value[t.key];
+  const of = value[t.by];
   const blank = (v: unknown) => v === null || v === undefined || v === '';
   return [...rows].sort((x, y) => {
     const [a, b] = [of(x), of(y)];
