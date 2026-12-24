@@ -305,15 +305,19 @@ test('alerts are unread until opened, and never for what you did yourself', asyn
   assert.equal(d.byPerson.find((x: any) => x.name === owed.name).amount, 2900);
   assert.equal(d.byPerson.reduce((n: number, x: any) => n + x.amount, 0), d.totals.stocked + d.totals.other);
   assert.deepEqual((await c.get(`/dashboard?period=custom&from=${day(-650)}&to=${day(-649)}`)).body.byPerson, []);
-  // The person is paid back for all their bills at once, but only the total the admin saw.
-  const pay = { userId: owed.id, total: owed.due, paidOn: today, proofId: (await c.upload(PNG)).body.id };
+  // Each bill is paid on its own; there is no way to pay several at once.
   const second = await buyer.send('/entries', { type: 'purchase', date: today, supplierId: supplier, proofId: (await buyer.upload(PNG)).body.id, lines: [{ materialId: m, qty: '1', amount: '30' }] });
   assert.equal(second.status, 201);
-  assert.equal((await c.post('/bills/pay-back', pay)).status, 409);
-  assert.equal((await buyer.post('/bills/pay-back', pay)).status, 403);
-  assert.match((await c.post('/bills/pay-back', { ...pay, total: 5900, paidOn: day(-1) })).body.error, /latest bill/);
+  assert.equal((await c.post('/bills/pay-back', { userId: owed.id, total: 5900, paidOn: today })).status, 404);
   const others = (await people()).length;
-  assert.deepEqual((await c.post('/bills/pay-back', { ...pay, total: 5900 })).body, { paid: 2 });
+  const unpaid = (await c.get(`/bills?status=unpaid&by=${owed.id}`)).body.items;
+  assert.equal(unpaid.length, 2);
+  const pay = { paidOn: today, proofId: (await c.upload(PNG)).body.id };
+  assert.equal((await buyer.post(`/bills/${unpaid[0].id}/paid`, pay)).status, 403);
+  assert.match((await c.post(`/bills/${unpaid[0].id}/paid`, { ...pay, paidOn: day(-1) })).body.error, /can't be paid before/);
+  assert.equal((await c.post(`/bills/${unpaid[0].id}/paid`, pay)).status, 200);
+  assert.equal((await people()).find((x: any) => x.id === owed.id).due, 5900 - unpaid[0].due);
+  assert.equal((await c.post(`/bills/${unpaid[1].id}/paid`, pay)).status, 200);
   assert.equal((await people()).length, others - 1);
   assert.equal((await buyer.get('/dashboard')).body.toPay.bills, 0);
 });

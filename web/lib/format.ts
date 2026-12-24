@@ -1,5 +1,5 @@
 /** What an entry is: added, or the reason it was taken out. */
-export const kindOf = (e: any): string => (e.type === 'purchase' ? (e.qty !== null ? 'Added' : 'Expense') : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
+export const kindOf = (e: any): string => (e.type === 'purchase' ? (e.qty !== null ? 'Purchased' : 'Expense') : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
 export const nameOf = (e: any): string => e.material ?? e.item ?? e.category;
 /** Only what was bought has a price. */
 export const isPriced = (e: any) => e.type === 'purchase' || e.type === 'opening';

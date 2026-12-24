@@ -146,7 +146,7 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
     out = csv(
       ['Date', 'No.', 'Type', 'Line', 'Category', 'Product', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Note / reason', 'Proof', 'By'],
       rows.map((r) => [
-        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? (r.qty === null ? 'Expense' : 'Added') : 'Old stock entry', r.seq === 0 ? 'Entry' : 'Correction',
+        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? (r.qty === null ? 'Expense' : 'Purchased') : 'Old stock entry', r.seq === 0 ? 'Entry' : 'Correction',
         r.category, r.material, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
       ]),
     );

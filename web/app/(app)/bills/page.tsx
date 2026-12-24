@@ -16,7 +16,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { useTable, type Cols } from '@/lib/table';
 
-const COLS: Cols = { serial: ['Bill', true], date: ['Date', true], by: ['Paid by'], amount: ['Amount', true], status: ['Status', true] };
+const COLS: Cols = { serial: 'Bill', date: 'Date', by: 'Paid by', amount: 'Amount', status: 'Status' };
 
 export default function BillsPage() {
   return <Suspense><Bills /></Suspense>;
@@ -40,7 +40,7 @@ function Bills() {
   const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['by', by], ['category', category], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
 
-  const t = useTable('bills', COLS, 'date', query);
+  const t = useTable('bills', COLS, '-date', query);
   async function load() {
     const id = ++run.current;
     setLoading(true);
@@ -73,8 +73,6 @@ function Bills() {
         <div className="owed">{d.people.map((x: any) => (
           <section key={x.id} className={`card ${by === String(x.id) ? 'is-on' : ''}`}>
             <button className="owed-who" aria-pressed={by === String(x.id)} onClick={() => { setBy(by === String(x.id) ? '' : String(x.id)); setStatus('unpaid'); }}><span>{x.name}</span><strong>{money(x.due)}</strong><small>{x.bills} {x.bills === 1 ? 'bill' : 'bills'}</small></button>
-            {/* Paying everything needs the full list in view, so not while other filters hide some bills. */}
-            {can.admin && !supplier && !category && !dates.from && !dates.to && <button className="btn primary small" onClick={() => setPaying({ url: '/bills/pay-back', to: x.name, due: x.due, first: x.latest, what: `All ${x.bills} unpaid ${x.bills === 1 ? 'bill' : 'bills'}`, extra: { userId: x.id, total: x.due } })}>Pay all</button>}
           </section>
         ))}</div>
       )}
@@ -90,7 +88,7 @@ function Bills() {
                 <td className="hide-s"><Items lines={b.lines} />{b.supplier && <div className="small muted">{b.supplier}</div>}</td>
                 <td className="r">{cash(b.amount)}{b.paid_amount > 0 && b.due > 0 && <div className="small muted">{money(b.due)} left</div>}</td>
                 <td className="r wrap">
-                  {b.due > 0 ? <>{can.admin ? <button className="btn small" onClick={() => setPaying({ url: `/bills/${b.id}/paid`, to: b.by, due: b.due, first: b.bill_date, what: `#${b.serial} · ${day(b.bill_date)}` })}>Mark paid</button> : <span className="tag w">{b.paid_amount ? 'Part paid back' : 'Not paid back'}</span>}</> : !b.paid_on ? <span className="tag">Nothing due</span> : <>
+                  {b.due > 0 ? <>{can.admin ? <button className="btn small pay-btn" onClick={() => setPaying({ url: `/bills/${b.id}/paid`, to: b.by, due: b.due, first: b.bill_date, what: `#${b.serial} · ${day(b.bill_date)}` })}>Mark paid</button> : <span className="tag w">{b.paid_amount ? 'Part paid back' : 'Not paid back'}</span>}</> : !b.paid_on ? <span className="tag">Nothing due</span> : <>
                     <span className="tag g">✓ Paid back</span><div className="small muted">{day(b.paid_on)}{b.paid_mode && ` · ${MODES[b.paid_mode as keyof typeof MODES]}`}</div>
                     {b.paid_proof_id && <a className="small" href={`/api/proofs/${b.paid_proof_id}`} target="_blank" rel="noreferrer">Payment proof</a>}
                     {can.admin && <button className="link small undo" onClick={() => setUndo(b)}>Undo</button>}</>}
@@ -107,11 +105,12 @@ function Bills() {
   );
 }
 
+/** One item on each line. */
 function Items({ lines }: { lines: any[] }) {
-  return <>{lines.slice(0, 3).map((l, i) => <span key={l.id}>{i > 0 && ', '}<Link href={`/entries/${l.id}`}>{l.name}</Link></span>)}{lines.length > 3 && <> and <Link href={`/entries/${lines[3].id}`}>{lines.length - 3} more</Link></>}</>;
+  return <ul className="bill-items">{lines.map((l) => <li key={l.id}><Link href={`/entries/${l.id}`}>{l.name}</Link></li>)}</ul>;
 }
 
-function PayModal({ pay, today, onClose, onSaved }: { pay: { url: string; to: string; due: number; first: string; what: string; extra?: object }; today: string; onClose: () => void; onSaved: () => void }) {
+function PayModal({ pay, today, onClose, onSaved }: { pay: { url: string; to: string; due: number; first: string; what: string }; today: string; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState({ paidOn: today, mode: '', note: '' });
   const [proof, setProof] = useState<Proof | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -121,7 +120,7 @@ function PayModal({ pay, today, onClose, onSaved }: { pay: { url: string; to: st
     e.preventDefault();
     setBusy(true);
     try {
-      await api(pay.url, { body: { ...pay.extra, ...v, proofId: proof?.id } });
+      await api(pay.url, { body: { ...v, proofId: proof?.id } });
       onSaved();
     } catch (err) {
       setError((err as Error).message);

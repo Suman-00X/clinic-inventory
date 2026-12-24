@@ -310,3 +310,7 @@ a.kpi { color: inherit; text-decoration: none; } .table-wrap tr:not(.sub) > td {
   .table-wrap > .pager { padding: .6rem .85rem; } .pager button { min-width: 40px; height: 42px; }
 }
 @media (max-width: 385px) { .pager { justify-content: center; } .sort { white-space: normal; } .two-tables .acts .link + .link { margin-left: auto; } }
+
+/* ---------- Bills ---------- */
+.bill-items { list-style: none; margin: 0; padding: 0; } .bill-items li { padding: .1rem 0; }
+.btn.pay-btn { background: #14532d; border-color: #14532d; color: #fff; font-weight: 600; } .btn.pay-btn:hover { background: #0f3f22; border-color: #0f3f22; }

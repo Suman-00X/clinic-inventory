@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
-import { many, one, pool, tx, type Db } from './db.ts';
+import { many, one, pool, tx } from './db.ts';
 import { HttpError, ORDER_ERROR, audit, facets, inOrder, orderBy, pageOf, today, zDate, zDir, zId, zPage, zPastDate, zText } from './lib.ts';
 import { checkProof } from './proofs.ts';
 
@@ -45,7 +45,7 @@ billsRouter.get('/', async (req, res) => {
     // Whoever added a bill has already paid the shop, so that person is owed. Listed for everyone, whichever person is chosen.
     many(
       pool,
-      `SELECT u.id, u.name, sum(b.due) AS due, count(*) AS bills, max(b.bill_date) AS latest FROM bill_totals b JOIN users u ON u.id = b.created_by
+      `SELECT u.id, u.name, sum(b.due) AS due, count(*) AS bills FROM bill_totals b JOIN users u ON u.id = b.created_by
         WHERE b.due > 0 AND ${where('b.bill_date')} GROUP BY u.id ORDER BY due DESC, u.name`,
       [...params.slice(0, 3), null, params[4]],
     ),
@@ -71,45 +71,22 @@ const zPaid = z.object({
   proofId: z.uuid().nullish(),
 });
 
-/** Marks bills as paid back to the person who added them. Proof is optional; one proof can cover several bills. */
-async function payBack(db: Db, bills: Record<string, any>[], body: z.infer<typeof zPaid>, adminId: number) {
-  const latest = bills.map((b) => b.bill_date as string).sort().at(-1)!;
-  if (body.paidOn < latest) throw new HttpError(400, `The ${bills.length > 1 ? 'latest bill' : 'bill'} is dated ${latest}, so it can't be paid before that`);
-  const proofId = await checkProof(db, body.proofId, adminId);
-  for (const b of bills) {
-    // Paying the rest of a part-paid bill keeps the earlier proof unless there is a new one.
-    await db.query('UPDATE bills SET paid_amount = $2, paid_on = $3, paid_mode = $4, paid_note = $5, paid_proof_id = $6, paid_by = $7 WHERE id = $1', [
-      b.id, b.amount, body.paidOn, body.mode ?? null, body.note, proofId ?? b.paid_proof_id, adminId,
-    ]);
-    await audit(db, adminId, 'bill.paid', { bill: `#${b.serial}`, paidTo: b.by, rupees: b.due / 100, paidOn: body.paidOn, proof: Boolean(proofId ?? b.paid_proof_id) });
-  }
-}
-
-const OWED = 'SELECT b.*, u.name AS by FROM bill_totals b JOIN users u ON u.id = b.created_by';
-
-/** Pays one person back for all their unpaid bills. `total` is what the admin saw, so a bill added meanwhile is never included unseen. */
-billsRouter.post('/pay-back', allow('admin'), async (req, res) => {
-  const body = zPaid.extend({ userId: zId, total: z.number().int().positive() }).parse(req.body);
-  const paid = await tx(async (db) => {
-    await db.query("SELECT 1 FROM bills WHERE id IN (SELECT bill_id FROM entries WHERE created_by = $1 AND type = 'purchase') ORDER BY id FOR UPDATE", [body.userId]);
-    const bills = await many(db, `${OWED} WHERE b.due > 0 AND b.created_by = $1 ORDER BY b.serial`, [body.userId]);
-    const total = bills.reduce((n, b) => n + b.due, 0);
-    if (total !== body.total) throw new HttpError(409, 'The amount has changed since you opened this. Close it and check the new total.');
-    await payBack(db, bills, body, req.user.id);
-    return bills.length;
-  });
-  res.json({ paid });
-});
-
+/** Marks one bill as paid back to the person who added it. Proof is optional. */
 billsRouter.post('/:id/paid', allow('admin'), async (req, res) => {
   const id = z.uuid().parse(req.params.id);
   const body = zPaid.parse(req.body);
   await tx(async (db) => {
     await db.query('SELECT 1 FROM bills WHERE id = $1 FOR UPDATE', [id]);
-    const bill = await one(db, `${OWED} WHERE b.id = $1`, [id]);
+    const bill = await one(db, 'SELECT b.*, u.name AS by FROM bill_totals b JOIN users u ON u.id = b.created_by WHERE b.id = $1', [id]);
     if (!bill) throw new HttpError(404, 'Bill not found');
     if (bill.due <= 0) throw new HttpError(409, 'This bill has nothing left to pay');
-    await payBack(db, [bill], body, req.user.id);
+    if (body.paidOn < bill.bill_date) throw new HttpError(400, `The bill is dated ${bill.bill_date}, so it can't be paid before that`);
+    // Paying the rest of a part-paid bill keeps the earlier proof unless there is a new one.
+    const proofId = (await checkProof(db, body.proofId, req.user.id)) ?? bill.paid_proof_id;
+    await db.query('UPDATE bills SET paid_amount = $2, paid_on = $3, paid_mode = $4, paid_note = $5, paid_proof_id = $6, paid_by = $7 WHERE id = $1', [
+      id, bill.amount, body.paidOn, body.mode ?? null, body.note, proofId, req.user.id,
+    ]);
+    await audit(db, req.user.id, 'bill.paid', { bill: `#${bill.serial}`, paidTo: bill.by, rupees: bill.due / 100, paidOn: body.paidOn, proof: Boolean(proofId) });
   });
   res.json({ ok: true });
 });
