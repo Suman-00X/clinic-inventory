@@ -10,7 +10,7 @@ import QuickAdd from '@/components/QuickAdd';
 import RecordForm, { type FieldDef } from '@/components/RecordForm';
 import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
-import { Alert, Field, Modal } from '@/components/ui';
+import { Alert, Field } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { ACTIONS, PERMISSIONS, dateTime } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -41,17 +41,11 @@ function Users() {
   const [edit, setEdit] = useState<any>(null);
   const [saving, setSaving] = useState('');
   const [failed, setFailed] = useState('');
-  const [makeAdmin, setMakeAdmin] = useState<{ u: any; k: string } | null>(null);
-  const [added, setAdded] = useState<number | null>(null);
+  const [added, setAdded] = useState<{ id: number; is_admin: boolean } | null>(null);
   const name: FieldDef = { name: 'name', label: 'Full name', required: true, max: 80 };
   const fields: FieldDef[] = edit?.id
     ? [name, { name: 'password', label: 'New password', hint: 'leave blank to keep the current one', type: 'password' }, { name: 'active', label: 'Active (can sign in)', type: 'check' }]
-    : [name, { name: 'username', label: 'Username', required: true, max: 30 }, { name: 'password', label: 'Password', hint: 'at least 8 characters', type: 'password', required: true }];
-  function toggle(u: any, k: string, on: boolean) {
-    // The last tick gives full control, so it is confirmed first.
-    if (on && u.permissions.length === PERMISSIONS.length - 1) setMakeAdmin({ u, k });
-    else void save(u, k, on);
-  }
+    : [name, { name: 'username', label: 'Username', required: true, max: 30 }, { name: 'password', label: 'Password', hint: 'at least 8 characters', type: 'password', required: true }, { name: 'is_admin', label: 'This user is an admin', hint: 'Full access, including paying bills, users and the audit log. Their permissions can\'t be changed later.', type: 'check' }];
   async function save(u: any, k: string, on: boolean) {
     setSaving(`${u.id}${k}`);
     setFailed('');
@@ -66,28 +60,22 @@ function Users() {
   return (
     <section className="card table-wrap">
       <div className="head"><h2>Users and permissions</h2><button className="btn primary" onClick={() => setEdit({})}><Icon name="plus" size={18} />Add user</button></div>
-      <p className="muted">Tick what each person may do. It saves at once, and their role follows from the ticks.</p>
-      {added && <p className="done" role="status">User added. Now tick what they may do in the highlighted row.</p>}
+      <p className="muted">Tick what each person may do. It saves at once, and their role follows from the ticks. An admin always has every permission.</p>
+      {added && <p className="done" role="status">{added.is_admin ? 'Admin added, with full access.' : 'User added. Now tick what they may do in the highlighted row.'}</p>}
       <Alert>{error || failed}</Alert>
       <table className="stack perms"><thead>
         <tr><th>User</th>{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
       </thead><tbody>{data?.map((u) => (
-        <tr key={u.id} className={added === u.id ? 'is-target' : ''}>
-          <td className="who"><b>{u.name}</b> <span className={`tag ${!u.active ? 'b' : u.role === 'Admin' ? 'g' : u.role === 'Manager' ? 'o' : ''}`}>{u.active ? u.role : 'Disabled'}</span><div className="muted small">{u.username}{u.id === user.id && ' (you)'}</div></td>
-          {PERMISSIONS.map(([k, l]) => <td key={k} className="tick"><label><input type="checkbox" aria-label={`${u.name}: ${l}`} checked={u.permissions.includes(k)} disabled={Boolean(saving) || u.id === user.id} onChange={(e) => toggle(u, k, e.target.checked)} /><span className="show-s">{l}</span></label></td>)}
+        <tr key={u.id} className={added?.id === u.id ? 'is-target' : ''}>
+          <td className="who"><b>{u.name}</b> <span className={`tag ${!u.active ? 'b' : u.role === 'Admin' ? 'g' : ['Manager', 'Admin*'].includes(u.role) ? 'o' : ''}`}>{u.active ? u.role : 'Disabled'}</span><div className="muted small">{u.username}{u.id === user.id && ' (you)'}</div></td>
+          {PERMISSIONS.map(([k, l]) => <td key={k} className="tick"><label><input type="checkbox" aria-label={`${u.name}: ${l}`} checked={u.permissions.includes(k)} disabled={Boolean(saving) || u.is_admin} onChange={(e) => save(u, k, e.target.checked)} /><span className="show-s">{l}</span></label></td>)}
           <td className="r"><button className="link" onClick={() => setEdit(u)}>Edit</button></td>
         </tr>
       ))}</tbody></table>
       <div className="roles"><h3>How roles are named</h3><dl>
-        {[['Read only', 'no ticks'], ['Purchaser', 'Add expense'], ['Staff', 'Take out'], ['Storekeeper', 'Add expense and Take out'], ['Manager', 'any of Edit lists, Alerts or Download CSV'], ['Admin', 'all five. Only an admin can mark bills as paid, manage users and see the audit log']].map(([r, t]) => <div key={r}><dt>{r}</dt><dd>{t}</dd></div>)}
+        {[['Read only', 'no ticks'], ['Purchaser', 'Add expense'], ['Staff', 'Take out'], ['Storekeeper', 'Add expense and Take out'], ['Manager', 'any of Edit lists, Alerts or Download CSV, but not all five'], ['Admin*', 'all five, but not an admin'], ['Admin', 'marked as admin when added. Only an admin can mark bills as paid, correct anyone\'s transactions, manage users and see the audit log']].map(([r, t]) => <div key={r}><dt>{r}</dt><dd>{t}</dd></div>)}
       </dl></div>
-      {makeAdmin && (
-        <Modal title={`Make ${makeAdmin.u.name} an admin?`} onClose={() => setMakeAdmin(null)}>
-          <p>With all five ticks, {makeAdmin.u.name} becomes an <b>Admin</b>: they can also mark bills as paid, add and change users, and see the audit log.</p>
-          <div className="actions"><button className="btn" onClick={() => setMakeAdmin(null)}>Cancel</button><button className="btn primary" onClick={() => { void save(makeAdmin.u, makeAdmin.k, true); setMakeAdmin(null); }}>Make admin</button></div>
-        </Modal>
-      )}
-      {edit && <RecordForm title={edit.id ? `Edit ${edit.username}` : 'Add user'} path={`/users${edit.id ? `/${edit.id}` : ''}`} method={edit.id ? 'PATCH' : 'POST'} fields={fields} record={edit} onClose={() => setEdit(null)} onSaved={(r) => { if (!edit.id) setAdded(r.id); setEdit(null); void reload(); }} />}
+      {edit && <RecordForm title={edit.id ? `Edit ${edit.username}` : 'Add user'} path={`/users${edit.id ? `/${edit.id}` : ''}`} method={edit.id ? 'PATCH' : 'POST'} fields={fields} record={edit} onClose={() => setEdit(null)} onSaved={(r) => { if (!edit.id) setAdded(r); setEdit(null); void reload(); }} />}
     </section>
   );
 }

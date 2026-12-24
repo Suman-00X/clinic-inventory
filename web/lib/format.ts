@@ -4,7 +4,7 @@ export const nameOf = (e: any): string => e.material ?? e.item ?? e.category;
 /** Only what was bought has a price. */
 export const isPriced = (e: any) => e.type === 'purchase' || e.type === 'opening';
 export const MODES = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', card: 'Card', cheque: 'Cheque' } as const;
-/** Key, column title and explanation of each box. All five ticked make an admin. */
+/** Key, column title and explanation of each box. All five without being marked as admin is 'Admin*'. */
 export const PERMISSIONS: [string, string, string][] = [
   ['purchase', 'Add expense', 'Add bills. Also see the Products and Suppliers lists, and add categories, products and suppliers to them.'],
   ['use', 'Take out', 'Take products out of the inventory.'],

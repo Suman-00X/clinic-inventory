@@ -117,8 +117,8 @@ function Row({ e: first }: { e: any }) {
   const moved = e.net_qty !== null ? e.net_qty - e.qty : 0;
   const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
   const changed = change ? signed(change, money(Math.abs(change))) : moved ? signed(moved, `${num(Math.abs(moved))} ${e.unit}`) : 'no net change';
-  // Only the person who added it can change it.
-  const may = e.created_by === user.id && (e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin);
+  // Only the person who added it, or an admin, can change it.
+  const may = (can.admin || e.created_by === user.id) && (e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin);
   const out = e.type === 'use' ? '−' : e.net_qty !== null ? '+' : '';
   return (
     <Fragment>

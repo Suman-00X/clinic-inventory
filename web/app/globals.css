@@ -60,7 +60,7 @@ input:not([type='checkbox']):not([type='file']), select, textarea { font: inheri
 .date { display: block; min-width: 0; } .date span { display: block; font-size: .8rem; color: var(--muted); } .date input { min-width: 0; } .date-error { grid-column: 1 / -1; }
 .dates { align-items: end; } .dates .date { flex: 1 1 130px; max-width: 200px; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 .9rem; }
-.check { display: flex; gap: .55rem; align-items: center; margin-bottom: .9rem; } .check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.check { display: flex; gap: .55rem; align-items: flex-start; margin-bottom: .9rem; } .check input { flex: none; margin-top: .2rem; width: 18px; height: 18px; accent-color: var(--brand); }
 .line { border: 1px solid var(--line); border-radius: 10px; padding: .9rem .9rem 0; margin-bottom: .8rem; }
 .line-head { display: flex; justify-content: space-between; margin-bottom: .5rem; }
 .form { max-width: 760px; }

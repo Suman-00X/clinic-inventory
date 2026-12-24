@@ -37,7 +37,7 @@ export default function RecordForm({ title, path, method, fields, record, onClos
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         {fields.filter((f) => !f.when || f.when(v)).map((f) => f.type === 'check' ? (
-          <label className="check" key={f.name}><input type="checkbox" checked={v[f.name]} onChange={(e) => set(f.name, e.target.checked)} />{f.label}</label>
+          <label className="check" key={f.name}><input type="checkbox" checked={v[f.name]} onChange={(e) => set(f.name, e.target.checked)} /><span>{f.label}{f.hint && <small className="muted" style={{ display: 'block' }}>{f.hint}</small>}</span></label>
         ) : (
           <Field key={f.name} label={f.label} hint={f.hint} required={f.required}>
             {f.type === 'select' ? <Select what={f.label.toLowerCase()} value={v[f.name]} onChange={(x) => set(f.name, x)} options={f.options!.map(([value, label, group]) => ({ value: String(value), label, group }))} />
