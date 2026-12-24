@@ -3,7 +3,7 @@ import { useKept } from './back';
 
 export const PAGE = 20;
 type Dir = 'asc' | 'desc';
-/** Column key -> its heading. */
+/** The columns that sort, which are only dates and amounts: key -> heading. */
 export type Cols = Record<string, string>;
 export type Table = ReturnType<typeof useTable>;
 
@@ -12,7 +12,9 @@ export type Table = ReturnType<typeof useTable>;
  * A change of `filter` goes back to page 1; Back finds it as it was left.
  */
 export function useTable(name: string, cols: Cols, normal: string, filter = '') {
-  const [s, set] = useKept(`${name}.table`, { key: '', dir: 'asc' as Dir, page: 1, filter });
+  const [kept, set] = useKept(`${name}.table`, { key: '', dir: 'asc' as Dir, page: 1, filter });
+  // A column that is no longer shown can't be the one sorted by.
+  const s = kept.key in cols ? kept : { ...kept, key: '' };
   const page = s.filter === filter ? s.page : 1;
   const by = s.key || normal.replace('-', '');
   const dir: Dir = s.key ? s.dir : normal.startsWith('-') ? 'desc' : 'asc';

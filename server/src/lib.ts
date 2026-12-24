@@ -91,6 +91,6 @@ export const zPage = z.coerce.number().int().min(1).max(1_000_000).default(1);
 export const zDir = z.enum(['asc', 'desc']).default('desc');
 /** LIMIT and OFFSET for one page. */
 export const pageOf = (page: number, size = PAGE) => `LIMIT ${size} OFFSET ${(page - 1) * size}`;
-/** ORDER BY for a chosen column. The expressions come from our own list, never from the request. Blanks go last. */
-export const orderBy = (exprs: string[], dir: 'asc' | 'desc', newest: string[]) =>
-  `ORDER BY ${[...exprs.map((e) => `${e} ${dir} NULLS LAST`), ...newest.map((e) => `${e} DESC`)].join(', ')}`;
+/** ORDER BY for a chosen column. The expression comes from our own list, never from the request. Blanks go last. */
+export const orderBy = (expr: string, dir: 'asc' | 'desc', newest: string[]) =>
+  `ORDER BY ${[`${expr} ${dir} NULLS LAST`, ...newest.map((e) => `${e} DESC`)].join(', ')}`;

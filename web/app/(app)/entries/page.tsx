@@ -26,7 +26,7 @@ export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
 }
 
-const COLS: Cols = { serial: 'No.', date: 'Date', product: 'Product', type: 'Type', by: 'Added by', qty: 'Quantity', price: 'Price' };
+const COLS: Cols = { date: 'Date', price: 'Price' };
 
 function Entries() {
   const { can } = useSession();
@@ -103,7 +103,7 @@ function Entries() {
       <LoadBox busy={loading && Boolean(rows)}><div className="card table-wrap">
         {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <><SortBar t={t} /><table>
-            <thead><tr><Th t={t} k="serial" className="hide-s" /><Th t={t} k="date" className="hide-s" /><Th t={t} k="product" className="lead" /><Th t={t} k="type" className="hide-s" /><Th t={t} k="by" className="hide-m" /><Th t={t} k="qty" className="q hide-s" /><Th t={t} k="price" className="r" /><th><span className="sr">Correct</span></th></tr></thead>
+            <thead><tr><th className="hide-s">No.</th><Th t={t} k="date" className="hide-s" /><th className="lead">Product</th><th className="hide-s">Type</th><th className="hide-m">Added by</th><th className="q hide-s">Quantity</th><Th t={t} k="price" className="r" /><th><span className="sr">Correct</span></th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
           </table></>
         )}

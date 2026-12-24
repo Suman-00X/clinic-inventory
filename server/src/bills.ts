@@ -18,12 +18,12 @@ const zFilters = z
     from: zDate.optional(),
     to: zDate.optional(),
     page: zPage,
-    sort: z.enum(['serial', 'date', 'by', 'amount', 'status']).default('date'),
+    sort: z.enum(['date', 'amount']).default('date'),
     dir: zDir,
   })
   .refine(inOrder, ORDER_ERROR);
 
-const SORT = { serial: ['b.serial'], date: ['b.bill_date'], by: ['lower(o.name)'], amount: ['b.amount'], status: ['(b.due > 0)', 'b.paid_on'] };
+const SORT = { date: 'b.bill_date', amount: 'b.amount' };
 const SELECT = `
   SELECT b.*, s.name AS supplier, o.name AS by, u.name AS paid_by_name,
          (SELECT json_agg(json_build_object('id', e.id, 'name', m.name, 'category', c.name, 'qty', e.net_qty, 'unit', m.unit) ORDER BY e.serial)

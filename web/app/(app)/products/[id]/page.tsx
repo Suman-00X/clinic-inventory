@@ -20,7 +20,7 @@ export default function ProductPage() {
   // An expense such as rent has no stock or unit price: its transactions say it all.
   const expense = data && !data.product.unit;
   useEffect(() => { if (expense) router.replace(`/entries?material=${id}`); }, [expense]);
-  const cols: Cols = { date: 'Date', supplier: 'Supplier', qty: 'Quantity', price: `Per ${data?.product?.unit ?? 'unit'}`, change: 'Change', total: 'Total' };
+  const cols: Cols = { date: 'Date', qty: 'Quantity', price: `Per ${data?.product?.unit ?? 'unit'}`, total: 'Total' };
   const t = useTable(`product${id}`, cols, '-date');
   if (!data || expense) return error ? <Alert>{error}</Alert> : <Loading />;
   const { product: p, history } = data;
@@ -45,8 +45,8 @@ export default function ProductPage() {
       {history.length > 0 && (
         <section className="card table-wrap"><h2>Purchases</h2>
           <SortBar t={t} /><table>
-            <thead><tr><Th t={t} k="date" /><Th t={t} k="supplier" className="hide-s" /><Th t={t} k="qty" className="q" /><Th t={t} k="price" className="r" /><Th t={t} k="change" className="hide-s" /><Th t={t} k="total" className="r hide-s" /></tr></thead>
-            <tbody>{paged(sorted<any>([...history].reverse(), t, { date: (h) => h.day, supplier: (h) => h.supplier, qty: (h) => h.qty, price: (h) => h.price, change: (h) => (h.previous !== null && h.price !== h.previous ? h.price - h.previous : null), total: (h) => h.amount }), t).map((h: any) => (
+            <thead><tr><Th t={t} k="date" /><th className="hide-s">Supplier</th><Th t={t} k="qty" className="q" /><Th t={t} k="price" className="r" /><th className="hide-s">Change</th><Th t={t} k="total" className="r hide-s" /></tr></thead>
+            <tbody>{paged(sorted<any>([...history].reverse(), t, { date: (h) => h.day, qty: (h) => h.qty, price: (h) => h.price, total: (h) => h.amount }), t).map((h: any) => (
               <tr key={h.id}>
                 <td><Link href={`/entries/${h.id}`}>{day(h.day)}</Link><div className="show-s small">{h.supplier}</div></td>
                 <td className="hide-s">{h.supplier}</td>

@@ -17,8 +17,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
-const GOODS: Cols = { name: 'Product', unit: 'Unit', low: 'Low-stock level', price: 'Last price' };
-const OTHER: Cols = { name: 'Expense' };
+const GOODS: Cols = { low: 'Low-stock level', price: 'Last price' };
 
 export default function ProductsPage() {
   const { can } = useSession();
@@ -30,7 +29,7 @@ export default function ProductsPage() {
   const [del, setDel] = useState<{ kind: 'category' | 'product'; row: any } | null>(null);
   const filter = [q, cat, status].join('|');
   const goods = useTable('goods', GOODS, 'name', filter);
-  const other = useTable('other', OTHER, 'name', filter);
+  const other = useTable('other', {}, 'name', filter);
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
   if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   const Change = ({ kind, row }: { kind: 'category' | 'product'; row: any }) => can.lists && <><button className="link" aria-label={`Edit ${row.name}`} onClick={() => setEdit({ kind, record: row })}>Edit</button><button className="link bad" aria-label={`Delete ${row.name}`} onClick={() => setDel({ kind, row })}>Delete</button></>;
@@ -57,13 +56,13 @@ export default function ProductsPage() {
         const t = stocked ? goods : other;
         // One line for each product, or for a category that has none, so that pages stay the same length.
         const lines: { c: any; m: any }[] = shown.filter((c: any) => c.stocked === stocked).flatMap((c: any) => {
-          const list = sorted<any>(products(c), t, { name: (m) => m.name, unit: (m) => m.unit, low: (m) => m.min_stock || null, price: (m) => m.last_price });
+          const list = sorted<any>(products(c), t, { name: (m) => m.name, low: (m) => m.min_stock || null, price: (m) => m.last_price });
           return list.length ? list.map((m) => ({ c, m })) : [{ c, m: null }];
         });
         return lines.length > 0 && (
           <section className="card table-wrap" key={String(stocked)}><h2>{stocked ? 'Physical goods' : 'Other expenses'}</h2>
-            <SortBar t={t} /><table>
-              <thead><tr><Th t={t} k="name" />{stocked && <><Th t={t} k="unit" className="hide-s" /><Th t={t} k="low" className="r hide-s" /><Th t={t} k="price" className="r" /></>}<th><span className="sr">Change</span></th></tr></thead>
+            {stocked && <SortBar t={t} />}<table>
+              <thead><tr><th>{stocked ? 'Product' : 'Expense'}</th>{stocked && <><th className="hide-s">Unit</th><Th t={t} k="low" className="r hide-s" /><Th t={t} k="price" className="r" /></>}<th><span className="sr">Change</span></th></tr></thead>
               <tbody>{paged(lines, t).map(({ c, m }, i, page) => (
                 <Fragment key={m ? `p${m.id}` : `c${c.id}`}>
                   {c !== page[i - 1]?.c && <tr className="sub group"><th scope="rowgroup">{c.name} {!c.active && <span className="tag">Inactive</span>}{c.active && can.purchase && <button className="link small" aria-label={`Add a product to ${c.name}`} onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}>+ Add</button>}</th>{stocked && <><td className="hide-s" /><td className="hide-s" /><td /></>}<td className="r acts"><Change kind="category" row={c} /></td></tr>}

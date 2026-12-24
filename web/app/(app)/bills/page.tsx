@@ -16,7 +16,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { useTable, type Cols } from '@/lib/table';
 
-const COLS: Cols = { serial: 'Bill', date: 'Date', by: 'Paid by', amount: 'Amount', status: 'Status' };
+const COLS: Cols = { date: 'Date', amount: 'Amount' };
 
 export default function BillsPage() {
   return <Suspense><Bills /></Suspense>;
@@ -79,7 +79,7 @@ function Bills() {
       <LoadBox busy={loading}><div className="card table-wrap">
         {!d.items.length ? <p className="muted">{status === 'unpaid' ? 'Nothing to pay back.' : 'No bills match.'}</p> : (
           <><SortBar t={t} /><table>
-            <thead><tr><Th t={t} k="serial" className="hide-s" /><Th t={t} k="date" className="hide-s" /><Th t={t} k="by" className="lead" /><th className="hide-s">Items</th><Th t={t} k="amount" className="r" /><Th t={t} k="status" className="r" /></tr></thead>
+            <thead><tr><th className="hide-s">Bill</th><Th t={t} k="date" className="hide-s" /><th className="lead">Paid by</th><th className="hide-s">Items</th><Th t={t} k="amount" className="r" /><th className="r">Status</th></tr></thead>
             <tbody>{d.items.map((b: any) => (
               <tr key={b.id}>
                 <td className="hide-s"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link></td><td className="hide-s nowrap">{day(b.bill_date)}</td>

@@ -38,9 +38,8 @@ function Settings() {
   );
 }
 
-const PEOPLE: Cols = { name: 'User' };
 function Users() {
-  const t = useTable('users', PEOPLE, 'name');
+  const t = useTable('users', {}, 'name');
   const { user } = useSession();
   const { data, error, reload } = useApi<any[]>('/users');
   const [edit, setEdit] = useState<any>(null);
@@ -68,7 +67,7 @@ function Users() {
       {added && <p className="done" role="status">{added.is_admin ? 'Admin added, with full access.' : 'User added. Now tick what they may do in the highlighted row.'}</p>}
       <Alert>{error || failed}</Alert>
       <table className="stack perms"><thead>
-        <tr><Th t={t} k="name" />{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
+        <tr><th>User</th>{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
       </thead><tbody>{paged(sorted(data ?? [], t, { name: (u) => u.name }), t).map((u) => (
         <tr key={u.id} className={added?.id === u.id ? 'is-target' : ''}>
           <td className="who"><b>{u.name}</b> <span className={`tag ${!u.active ? 'b' : u.role === 'Admin' ? 'g' : ['Manager', 'Admin*'].includes(u.role) ? 'o' : ''}`}>{u.active ? u.role : 'Disabled'}</span><div className="muted small">{u.username}{u.id === user.id && ' (you)'}</div></td>
@@ -122,7 +121,7 @@ function Reasons() {
   );
 }
 
-const LOG: Cols = { when: 'When', who: 'Who', action: 'Action' };
+const LOG: Cols = { when: 'When' };
 function Audit() {
   const NONE = { user: '', action: '', q: '' };
   const [f, setF] = useState(NONE);
@@ -166,7 +165,7 @@ function Audit() {
       </Filters>
       <Alert>{error}</Alert>
       {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
-        <LoadBox busy={loading}><SortBar t={t} /><table className="stack"><thead><tr><Th t={t} k="when" /><Th t={t} k="who" /><Th t={t} k="action" /><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
+        <LoadBox busy={loading}><SortBar t={t} /><table className="stack"><thead><tr><Th t={t} k="when" /><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
           <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td>{ACTIONS[a.action] ?? a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k, v]) => k !== 'id' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') || 'none' : v}`).join(' · ')}</td></tr>
         ))}</tbody></table></LoadBox>
       )}

@@ -22,7 +22,8 @@ export default function StockPage() {
   return <Suspense><Stock /></Suspense>;
 }
 
-const COLS: Cols = { name: 'Product', category: 'Category', status: 'Status', in: 'In', out: 'Out', stock: 'In stock', value: 'Value', expiry: 'Next expiry' };
+const MOVED: Cols = { in: 'In', out: 'Out' };
+const COLS: Cols = { stock: 'In stock', value: 'Value', expiry: 'Next expiry' };
 
 function Stock() {
   const { can } = useSession();
@@ -35,7 +36,7 @@ function Stock() {
   const [status, setStatus] = useKept('stock.status', useSearchParams().get('low') === '1' ? 'low' : '');
   const [cleared, setCleared] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
-  const t = useTable('stock', COLS, 'name', [q, cat, status, range].join('|'));
+  const t = useTable('stock', range ? { ...MOVED, ...COLS } : COLS, 'name', [q, cat, status, range].join('|'));
   if (!data || !meta) return error ? <Alert>{error}</Alert> : <Loading />;
 
   const cats = meta.categories.filter((c: any) => c.stocked);
@@ -48,9 +49,7 @@ function Stock() {
   }, { category: cat, status });
   const stateOf = (m: any): [string, string] => (!m.active ? ['', 'Inactive'] : m.on_hand <= 0 ? ['b', 'Out of stock'] : m.expired > 0 ? ['b', `${num(m.expired)} expired`] : isLow(m) ? ['w', 'Low'] : ['g', 'In stock']);
   const list = sorted(rows, t, {
-    name: (m) => m.name, category: (m) => m.category, stock: (m) => m.on_hand, value: (m) => m.value, expiry: (m) => m.next_expiry, in: (m) => m.moved_in, out: (m) => m.moved_out,
-    // Whatever needs attention comes first.
-    status: (m) => ['b', 'w', 'g', ''].indexOf(stateOf(m)[0]) * 2 + Number(m.on_hand > 0),
+    name: (m) => m.name, stock: (m) => m.on_hand, value: (m) => m.value, expiry: (m) => m.next_expiry, in: (m) => m.moved_in, out: (m) => m.moved_out,
   });
   return (
     <>
@@ -66,7 +65,7 @@ function Stock() {
       <LoadBox busy={loading}><div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet.'}</p> : (
           <><SortBar t={t} /><table>
-            <thead><tr><Th t={t} k="name" /><Th t={t} k="category" className="hide-s" /><Th t={t} k="status" className="hide-s" />{range && <><Th t={t} k="in" className="r hide-s" /><Th t={t} k="out" className="r hide-s" /></>}<Th t={t} k="stock" className="q" /><Th t={t} k="value" className="r hide-s" /><Th t={t} k="expiry" /></tr></thead>
+            <thead><tr><th>Product</th><th className="hide-s">Category</th><th className="hide-s">Status</th>{range && <><Th t={t} k="in" className="r hide-s" /><Th t={t} k="out" className="r hide-s" /></>}<Th t={t} k="stock" className="q" /><Th t={t} k="value" className="r hide-s" /><Th t={t} k="expiry" /></tr></thead>
             <tbody>{paged(list, t).map((m) => {
               const [tone, state] = stateOf(m);
               return (

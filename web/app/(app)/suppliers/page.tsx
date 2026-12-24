@@ -18,7 +18,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
-const COLS: Cols = { name: 'Supplier', phone: 'Phone', gstin: 'GSTIN', last: 'Last purchase', bills: 'Bills', bought: 'Bought' };
+const COLS: Cols = { last: 'Last purchase', bills: 'Bills', bought: 'Bought' };
 
 export default function SuppliersPage() {
   const { can } = useSession();
@@ -48,8 +48,8 @@ export default function SuppliersPage() {
       <LoadBox busy={loading}><div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No suppliers match.' : 'No suppliers yet.'}</p> : (
           <><SortBar t={t} /><table>
-            <thead><tr><Th t={t} k="name" /><Th t={t} k="phone" className="hide-s" />{gst && <Th t={t} k="gstin" className="hide-m" />}<Th t={t} k="last" className="hide-s" /><Th t={t} k="bills" className="r hide-s" /><Th t={t} k="bought" className="r" /><th /></tr></thead>
-            <tbody>{paged(sorted(rows, t, { name: (s) => s.name, phone: (s) => s.phone, gstin: (s) => s.gstin, last: (s) => s.last_on, bills: (s) => s.bills, bought: (s) => s.purchased }), t).map((s) => (
+            <thead><tr><th>Supplier</th><th className="hide-s">Phone</th>{gst && <th className="hide-m">GSTIN</th>}<Th t={t} k="last" className="hide-s" /><Th t={t} k="bills" className="r hide-s" /><Th t={t} k="bought" className="r" /><th /></tr></thead>
+            <tbody>{paged(sorted(rows, t, { name: (s) => s.name, last: (s) => s.last_on, bills: (s) => s.bills, bought: (s) => s.purchased }), t).map((s) => (
               <tr key={s.id}>
                 <td><Link className="name" href={`/entries?supplier=${s.id}${range.replace('?', '&')}`}>{s.name}</Link> {!s.active && <span className="tag">Inactive</span>}{s.phone && <div className="muted small show-s">{s.phone}</div>}</td>
                 <td className="hide-s nowrap">{s.phone || <span className="muted">–</span>}</td>{gst && <td className="hide-m">{s.gstin || <span className="muted">–</span>}</td>}
