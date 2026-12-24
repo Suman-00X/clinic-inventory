@@ -108,7 +108,7 @@ function Entries() {
 
 /** A transaction; its reversals and corrections are sub-entries that open under it. */
 function Row({ e: first }: { e: any }) {
-  const { can } = useSession();
+  const { can, user } = useSession();
   const [e, setE] = useState(first);
   const [open, setOpen] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
@@ -117,7 +117,8 @@ function Row({ e: first }: { e: any }) {
   const moved = e.net_qty !== null ? e.net_qty - e.qty : 0;
   const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
   const changed = change ? signed(change, money(Math.abs(change))) : moved ? signed(moved, `${num(Math.abs(moved))} ${e.unit}`) : 'no net change';
-  const may = e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin;
+  // Only the person who added it can change it.
+  const may = e.created_by === user.id && (e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin);
   const out = e.type === 'use' ? '−' : e.net_qty !== null ? '+' : '';
   return (
     <Fragment>

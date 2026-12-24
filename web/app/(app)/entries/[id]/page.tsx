@@ -18,13 +18,14 @@ export default function EntryPage() {
 function Entry() {
   const target = useSearchParams().get('adj');
   const { id } = useParams<{ id: string }>();
-  const { can } = useSession();
+  const { can, user } = useSession();
   const { data, error, reload } = useApi(`/entries/${id}`);
   const [adjusting, setAdjusting] = useState(false);
   const [done, setDone] = useState('');
   // From an alert: bring the reversal into view.
   useEffect(() => { if (data && target) document.getElementById(`adj-${target}`)?.scrollIntoView({ block: 'center' }); }, [Boolean(data), target]);
   if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
+  const mine = data.entry.created_by === user.id;
   const { entry: e, adjustments, related, bill, proofTypes, permission, pricedByUser } = data;
   const proofs = [
     ...(e.proof_id ? [{ id: e.proof_id, label: 'Bill' }] : []),
@@ -42,12 +43,12 @@ function Entry() {
       <p><Link href="/entries">‹ All transactions</Link></p>
       <div className="head">
         <div><span className="muted">#{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Not paid back yet' : bill.paid_on ? ` · Paid back ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
-        {can[permission] && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse / correct</button>}
+        {can[permission] && mine && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse / correct</button>}
       </div>
       {done && <p className="done" role="status">{done} saved.</p>}
       <section className="card"><h2>Calculation</h2>
         <Calculation entry={e} adjustments={adjustments} highlight={target} />
-        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, add a reversal (−) or correction (+) under it.</p>
+        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, {mine ? 'you' : `only ${e.created_by_name}, who added it,`} can add a reversal (−) or correction (+) under it.</p>
       </section>
       <div className="grid2">
         <section className="card"><h2>Details</h2>

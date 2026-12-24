@@ -37,9 +37,12 @@ test('each permission allows only its own kinds of entry', async () => {
   assert.deepEqual(await entry({ type: 'use', materialId: material, qty: '1', reasonId: meta.reasons[0].id }), ['admin', 'manager', 'user']);
 });
 
-test('reversals need the same permission as the entry', async () => {
-  const id = (await as.admin.get('/entries?type=use')).body.items[0].id;
-  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), ['admin', 'manager', 'user']);
+test('only whoever added an entry can reverse it', async () => {
+  const { id, created_by } = (await as.admin.get('/entries?type=use')).body.items[0];
+  const author: string[] = [];
+  for (const [role, c] of Object.entries(as)) if ((await c.get('/auth/me')).body.user.id === created_by) author.push(role);
+  assert.equal(author.length, 1);
+  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), author);
 });
 
 test('whoever adds expenses can see and add to the lists; editing them and alerts need their own tick; only the admin pays', async () => {

@@ -161,6 +161,8 @@ entriesRouter.post('/:id/adjustments', async (req, res) => {
       const type = entry.type as EntryType;
       requireCan(req.user, PERMISSION[type]);
       if (type === 'payment') throw new HttpError(400, 'Payments are now marked on the bill');
+      // Only the person who made the transaction may change it, not even an admin.
+      if (entry.created_by !== req.user.id) throw new HttpError(403, 'Only the person who added this transaction can reverse or correct it');
       const proofId = await checkProof(db, body.proofId, req.user.id);
 
       const sign = body.kind === 'reversal' ? -1 : 1;
