@@ -12,7 +12,7 @@ export function fieldsFor(kind: Kind, meta: any, editing: any): FieldDef[] {
   if (kind === 'category')
     return [
       name(),
-      ...(editing?.id ? [] : [{ name: 'stocked', label: 'Keep its products in the inventory (untick for repairs, rent and other costs)', type: 'check', default: true } as FieldDef]),
+      ...(editing?.id ? [] : [{ name: 'stocked', label: 'Its products go into the inventory (untick for repairs, rent and other expenses)', type: 'check', default: true } as FieldDef]),
       { name: 'proof_required', label: 'A bill photo is required', type: 'check' }, ...edit,
     ];
   if (kind === 'product')
@@ -36,19 +36,5 @@ export default function QuickAdd({ kind, meta, record, onClose, onSaved }: { kin
   return (
     <RecordForm title={`${id ? 'Edit' : 'Add'} ${kind}`} path={`${PATH[kind]}${id ? `/${id}` : ''}`} method={id ? 'PUT' : 'POST'}
       fields={fieldsFor(kind, meta, record)} record={record} onClose={onClose} onSaved={onSaved} />
-  );
-}
-
-export const NEW = '__new';
-/** A dropdown whose first choice opens a form to add what is missing. */
-export function PickOrAdd({ value, onChange, options, what, onNew, blank = 'Choose…', disabled }: {
-  value: string; onChange: (v: string) => void; options: [string | number, string][]; what: string; onNew?: () => void; blank?: string; disabled?: boolean;
-}) {
-  return (
-    <select value={value} disabled={disabled} onChange={(e) => (e.target.value === NEW ? onNew!() : onChange(e.target.value))}>
-      <option value="">{blank}</option>
-      {onNew && <option value={NEW}>+ Add new {what}…</option>}
-      {options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-    </select>
   );
 }

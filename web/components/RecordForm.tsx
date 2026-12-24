@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
+import Select from './Select';
 import { Alert, Field, Modal } from './ui';
 
 export type FieldDef = {
@@ -37,8 +38,8 @@ export default function RecordForm({ title, path, method, fields, record, onClos
         {fields.map((f) => f.type === 'check' ? (
           <label className="check" key={f.name}><input type="checkbox" checked={v[f.name]} onChange={(e) => set(f.name, e.target.checked)} />{f.label}</label>
         ) : (
-          <Field key={f.name} label={f.label} hint={f.hint}>
-            {f.type === 'select' ? <select value={v[f.name]} onChange={(e) => set(f.name, e.target.value)}><option value="">Choose…</option>{f.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <Field key={f.name} label={f.label} hint={f.hint} required={f.required}>
+            {f.type === 'select' ? <Select what={f.label.toLowerCase()} value={v[f.name]} onChange={(x) => set(f.name, x)} options={f.options!.map(([value, label]) => ({ value: String(value), label }))} />
               : f.type === 'area' ? <textarea rows={2} maxLength={f.max} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
               : <input type={f.type ?? 'text'} maxLength={f.max} autoComplete={f.type === 'password' ? 'new-password' : 'off'} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />}
           </Field>

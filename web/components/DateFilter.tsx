@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Select from './Select';
 
 export type Dates = { from: string; to: string };
 export const NO_DATES: Dates = { from: '', to: '' };
@@ -59,11 +60,7 @@ export default function DateFilter({ value, onChange }: { value: Dates; onChange
   };
   return (
     <>
-      <select aria-label="Dates" value={mode} onChange={(e) => pick(e.target.value)}>
-        <option value="">All dates</option>
-        {all.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        <option value="custom">Custom dates…</option>
-      </select>
+      <Select label="Dates" empty="All dates" value={mode} onChange={pick} options={[...all.map(([value, label]) => ({ value, label })), { value: 'custom', label: 'Custom dates…' }]} />
       {mode === 'custom' && <DateInputs value={value} onChange={onChange} />}
     </>
   );
