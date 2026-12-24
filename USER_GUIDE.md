@@ -53,7 +53,7 @@ The admin ticks up to five boxes for each person. The ticks decide the role, whi
 ## First-time setup (admin)
 
 1. **Settings → Users and permissions → Add user.** Give each person their own account, then tick what they may do in their row. Ticks save at once, and the fifth tick makes that person an admin. Don't share accounts, because the history shows who did what.
-2. **Settings → Hospital.** Enter your hospital's name. Everyone sees it at the top of the menu.
+2. **Settings → Organisation.** Enter your organisation's name, such as ABC Hospitals. Everyone sees it at the top of the menu.
 3. **Inventory → Products.** Check the categories, and keep them few. You can add products here, or while adding a bill. For each product, set:
    - **Unit:** how you count it, such as strip, box, vial or piece. Always buy and take out in the same unit.
    - **Low-stock level:** you get an alert at or below this number. Use 0 for no alert.
@@ -95,7 +95,7 @@ Whoever adds a bill has already paid the supplier, so the clinic owes **that per
 
 ## Fixing a mistake
 
-Choose **Reverse / correct** under the row in Transactions. You need the same permission as for making it. It adds a sub-entry under that row:
+Choose **Reverse / correct** under the row in Transactions. Only the person who added the transaction can do this, not even the admin can do it for them. It adds a sub-entry under that row:
 
 - **− Reversal** when too much was entered, or goods were returned. **Reverse all of it** fills in everything.
 - **+ Correction** when something was missed.

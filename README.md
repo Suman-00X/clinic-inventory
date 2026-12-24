@@ -82,7 +82,7 @@ The admin ticks what each user may do in **Settings → Users and permissions**.
 | `alerts` | Price changes and corrections, with a personal unread count |
 | `export` | CSV files |
 
-All five make an admin, who alone can mark bills as paid back, manage users, reasons and the hospital name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin. A reversal or correction needs the same permission as the transaction it changes.
+All five make an admin, who alone can mark bills as paid back, manage users, reasons and the organisation name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin. Only the person who added a transaction can reverse or correct it, and they still need that permission.
 
 ## How it works
 
@@ -100,7 +100,7 @@ All five make an admin, who alone can mark bills as paid back, manage users, rea
 
 ### Upgrading from the first version
 
-Migrations run when the API starts. `005` reduces the permissions to five and turns old expense texts into products of their category, `006` removes repeated columns and adds indexes, and `007` adds the hospital name. `004` merges the original 17 categories into 6 and leaves any you added alone. `002` turns expenses into paid bills, issue, wastage and count shortages into "use" entries, and supplier payments into paid marks on that supplier's oldest bills; every supplier's due stays the same. `003` turns roles into ticks. Take a backup first: there is no way back except restoring it.
+Migrations run when the API starts. `005` reduces the permissions to five and turns old expense texts into products of their category, `006` removes repeated columns and adds indexes, and `007` adds the organisation name (`hospital_name`). `004` merges the original 17 categories into 6 and leaves any you added alone. `002` turns expenses into paid bills, issue, wastage and count shortages into "use" entries, and supplier payments into paid marks on that supplier's oldest bills; every supplier's due stays the same. `003` turns roles into ticks. Take a backup first: there is no way back except restoring it.
 
 ## Speed and logs
 
