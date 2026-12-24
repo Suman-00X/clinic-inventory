@@ -51,7 +51,7 @@ export default function StockPage() {
                   <td className="r">{num(m.on_hand)} {m.unit}{m.expired > 0 && <div className="bad small">{num(m.expired)} expired</div>}</td>
                   <td className="r hide-s">{money(m.value)}</td>
                   <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : <span className="muted">None</span>}</td>
-                  <td className="r"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Batches</button>{can.materials && <> · <button className="link" onClick={() => setEdit(m)}>Edit</button></>}</td>
+                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Batches</button>{can.materials && <><span className="dot"> · </span><button className="link" onClick={() => setEdit(m)}>Edit</button></>}</td>
                 </tr>
                 {open === m.id && <tr className="sub"><td colSpan={5}><Lots id={m.id} unit={m.unit} /><Link className="small" href={`/entries?material=${m.id}`}>All entries for this material</Link></td></tr>}
               </Fragment>

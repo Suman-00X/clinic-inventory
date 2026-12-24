@@ -35,7 +35,7 @@ export default function SuppliersPage() {
                 <td><Link href={`/entries?supplier=${s.id}`}>{s.name}</Link> {!s.active && <span className="tag">Inactive</span>}<div className="muted small">{[s.phone, s.gstin].filter(Boolean).join(' · ')}</div></td>
                 <td className="r hide-s">{money(s.purchased)}</td><td className="r hide-s">{money(s.paid)}</td>
                 <td className="r">{s.due < 0 ? <>{money(-s.due)}<div className="good small">Advance</div></> : <b>{money(s.due)}</b>}</td>
-                <td className="r">{can.payment && s.due > 0 && <Link href={`/new?type=payment&supplier=${s.id}`}>Pay</Link>}{can.payment && s.due > 0 && can.suppliers && ' · '}{can.suppliers && <button className="link" onClick={() => setEdit(s)}>Edit</button>}</td>
+                <td className="r acts">{can.payment && s.due > 0 && <Link href={`/new?type=payment&supplier=${s.id}`}>Pay</Link>}{can.payment && s.due > 0 && can.suppliers && <span className="dot"> · </span>}{can.suppliers && <button className="link" onClick={() => setEdit(s)}>Edit</button>}</td>
               </tr>
             ))}</tbody>
           </table>

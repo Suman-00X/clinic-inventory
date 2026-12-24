@@ -53,8 +53,8 @@ function Categories() {
     <section className="card table-wrap">
       <div className="head"><h2>Categories</h2><button className="btn primary" onClick={() => setEdit({})}>Add category</button></div>
       <Alert>{error}</Alert>
-      <table><thead><tr><th>Name</th><th>Used for</th><th>Proof</th><th /></tr></thead><tbody>{data?.categories.map((c: any) => (
-        <tr key={c.id}><td>{c.name} {!c.active && <span className="tag">Inactive</span>}</td><td>{c.kind === 'material' ? 'Materials' : 'Expenses'}</td><td>{c.proof_required ? 'Required' : 'Optional'}</td><td className="r"><button className="link" onClick={() => setEdit(c)}>Edit</button></td></tr>
+      <table><thead><tr><th>Name</th><th className="hide-s">Used for</th><th>Proof</th><th /></tr></thead><tbody>{data?.categories.map((c: any) => (
+        <tr key={c.id}><td>{c.name} {!c.active && <span className="tag">Inactive</span>}<div className="muted small show-s">{c.kind === 'material' ? 'Materials' : 'Expenses'}</div></td><td className="hide-s">{c.kind === 'material' ? 'Materials' : 'Expenses'}</td><td>{c.proof_required ? 'Required' : 'Optional'}</td><td className="r"><button className="link" onClick={() => setEdit(c)}>Edit</button></td></tr>
       ))}</tbody></table>
       {edit && <RecordForm title={edit.id ? 'Edit category' : 'Add category'} path={`/categories${edit.id ? `/${edit.id}` : ''}`} method={edit.id ? 'PUT' : 'POST'} fields={fields} record={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void reload(); }} />}
     </section>
@@ -78,7 +78,7 @@ function Audit() {
   }
   return (
     <section className="card table-wrap"><h2>Audit log</h2><Alert>{error || moreError}</Alert>
-      <table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{rows.map((a) => (
+      <table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{rows.map((a) => (
         <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td className="nowrap">{a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k]) => k !== 'id').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ')}</td></tr>
       ))}</tbody></table>
       {(data?.length ?? 0) >= 50 && !end && <div className="actions"><button className="btn" onClick={more}>Load more</button></div>}
