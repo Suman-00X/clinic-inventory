@@ -33,7 +33,7 @@ function Kpi({ title, value, href, info, tone, children }: { title: string; valu
 const Title = ({ children, info }: { children: string; info: string }) => <div className="title"><h2>{children}</h2><Info about={children}>{info}</Info></div>;
 
 export default function Dashboard() {
-  const { can } = useSession();
+  const { can, user } = useSession();
   const [period, setPeriod] = useKept<string>('dashboard.period', 'month');
   const [date, setDate] = useKept('dashboard.date', '');
   const [dates, setDates] = useKept('dashboard.dates', NO_DATES);
@@ -54,7 +54,7 @@ export default function Dashboard() {
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
       <div className="head"><h1>Dashboard</h1><EntryButtons /></div>
-      {d.toPay.total > 0 && <p className="to-pay"><span>{can.admin ? 'Amount to pay' : 'Amount owed to you'}</span><strong>{money(d.toPay.total)}</strong></p>}
+      {d.toPay.total > 0 && <p className="to-pay"><span>{can.admin ? 'Amount to pay' : 'Amount owed to you'}</span><strong>{money(d.toPay.total)}</strong><Link className="btn" href={can.admin ? '/bills' : `/bills?by=${user.id}`}>See details</Link></p>}
       <div className="head">
         {custom ? <div className="row dates"><DateInputs both value={dates} onChange={setDates} /></div> : <div className="row">
           <button className="btn" aria-label="Previous period" onClick={() => setDate(shift(d.range.from, -1))}>‹</button>

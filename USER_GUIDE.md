@@ -124,7 +124,7 @@ Choose **Daily**, **Monthly**, **Quarterly** or **Yearly**, and use **‹ ›** 
 
 | Figure | Meaning |
 |---|---|
-| **Amount to pay** (red) | What the admin still has to pay back. Everyone else sees **Amount owed to you** |
+| **Amount to pay** (red) | What the admin still has to pay back. Everyone else sees **Amount owed to you**. **See details** opens the bills |
 | **Total expenses** | Products bought + other expenses, paid or not |
 | **Products bought** | Spent on products that go on the shelf |
 | **Other expenses** | Rent, repairs and anything else that never goes on the shelf |
