@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import AdjustModal from '@/components/AdjustModal';
 import Icon from '@/components/Icon';
+import BackLink from '@/components/BackLink';
 import Calculation from '@/components/Calculation';
 import Loading from '@/components/Loader';
 import { Alert, ProofThumb } from '@/components/ui';
@@ -22,7 +23,7 @@ function Entry() {
   const { data, error, reload } = useApi(`/entries/${id}`);
   const [adjusting, setAdjusting] = useState(false);
   const [done, setDone] = useState('');
-  // From an alert: bring the reversal into view.
+  // From an alert: bring the correction into view.
   useEffect(() => { if (data && target) document.getElementById(`adj-${target}`)?.scrollIntoView({ block: 'center' }); }, [Boolean(data), target]);
   if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
   const may = can.admin || data.entry.created_by === user.id;
@@ -31,24 +32,22 @@ function Entry() {
     ...(e.proof_id ? [{ id: e.proof_id, label: 'Bill' }] : []),
     ...adjustments.filter((a: any) => a.proof_id).map((a: any) => ({ id: a.proof_id, label: `#${e.serial}.${a.seq}` })),
   ];
-  const to = (href: string, label: string) => label && <Link href={href}>{label}</Link>;
   const facts: [string, ReactNode][] = [
-    ['Date', day(e.entry_date)], ['Product', e.material_id && to(e.qty !== null ? `/products/${e.material_id}` : `/entries?material=${e.material_id}`, e.material)], ['Category', to(`/entries?category=${e.category_id}`, e.category)], ['Supplier', to(`/entries?supplier=${e.supplier_id}`, e.supplier)],
-    [e.type === 'use' ? 'Used by' : 'Paid to', e.party && to(`/entries?q=${encodeURIComponent(e.party)}`, e.party)],
-    ['Batch', e.batch_no], ['Expiry', e.expiry && day(e.expiry)], ['Bill number', e.reference],
-    ['Payment mode', e.payment_mode && MODES[e.payment_mode as keyof typeof MODES]], ['Note', e.note], ['Entered by', <>{to(`/entries?by=${e.created_by}`, e.created_by_name)}, {dateTime(e.created_at)}</>],
+    ['Date', day(e.entry_date)], ['Product', e.qty !== null ? <Link href={`/products/${e.material_id}`}>{e.material}</Link> : e.material], ['Category', e.category], ['Supplier', e.supplier],
+    ['Expiry', e.expiry && day(e.expiry)],
+    ['Payment mode', e.payment_mode && MODES[e.payment_mode as keyof typeof MODES]], ['Note', e.note], ['Entered by', `${e.created_by_name}, ${dateTime(e.created_at)}`],
   ];
   return (
     <>
-      <p><Link href="/entries">‹ All transactions</Link></p>
+      <BackLink fallback="/entries" />
       <div className="head">
         <div><span className="muted">#{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Not paid back yet' : bill.paid_on ? ` · Paid back ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
-        {can[permission] && may && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse / correct</button>}
+        {can[permission] && may && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Correct</button>}
       </div>
       {done && <p className="done" role="status">{done} saved.</p>}
       <section className="card"><h2>Calculation</h2>
         <Calculation entry={e} adjustments={adjustments} highlight={target} />
-        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, {may ? 'you' : `only ${e.created_by_name}, who added it, or an admin`} can add a reversal (−) or correction (+) under it.</p>
+        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, {may ? 'you' : `only ${e.created_by_name}, who added it, or an admin`} can add a correction under it.</p>
       </section>
       <div className="grid2">
         <section className="card"><h2>Details</h2>

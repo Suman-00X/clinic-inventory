@@ -114,7 +114,7 @@ function Reasons() {
     <section className="card">
       <div className="head"><h2>Why products are taken out</h2><button className="btn primary" onClick={() => setEdit({})}>Add reason</button></div>
       <Alert>{error}</Alert>
-      <ul className="plain">{data?.reasons.map((r: any) => <li key={r.id}><span><Link href={`/entries?type=use&reason=${r.id}`}>{r.name}</Link> {!r.active && <span className="tag">Inactive</span>} {!r.allow_expired && <span className="muted small">never takes expired stock</span>}</span><button className="link" onClick={() => setEdit(r)}>Edit</button></li>)}</ul>
+      <ul className="plain">{data?.reasons.map((r: any) => <li key={r.id}><span>{r.name} {!r.active && <span className="tag">Inactive</span>} {!r.allow_expired && <span className="muted small">never takes expired stock</span>}</span><button className="link" onClick={() => setEdit(r)}>Edit</button></li>)}</ul>
       {edit && <QuickAdd kind="reason" meta={data} record={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void reload(); }} />}
     </section>
   );

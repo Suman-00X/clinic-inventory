@@ -11,16 +11,17 @@ import Loading from '@/components/Loader';
 import Select, { facets, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { day, money } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 export default function SuppliersPage() {
   const { can } = useSession();
-  const [dates, setDates] = useState(NO_DATES);
+  const [dates, setDates] = useKept('suppliers.dates', NO_DATES);
   const range = dateQuery(dates);
   const { data, error, reload } = useApi<any[]>(`/suppliers${range}`);
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
+  const [q, setQ] = useKept('suppliers.q', '');
+  const [status, setStatus] = useKept('suppliers.status', '');
   const [cleared, setCleared] = useState(0);
   const [edit, setEdit] = useState<any>(null);
   const [del, setDel] = useState<any>(null);

@@ -9,6 +9,7 @@ import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { dateTime, day, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -17,11 +18,11 @@ const KINDS = [['', 'All'], ['higher', 'Price went up'], ['lower', 'Price went d
 export default function AlertsPage() {
   const { can, refreshAlerts } = useSession();
   const { data: meta } = useApi('/meta');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useKept('alerts.kind', '');
   const NONE = { category: '', material: '', supplier: '', by: '' };
-  const [f, setF] = useState(NONE);
+  const [f, setF] = useKept('alerts.f', NONE);
   const [cleared, setCleared] = useState(0);
-  const [dates, setDates] = useState(NO_DATES);
+  const [dates, setDates] = useKept('alerts.dates', NO_DATES);
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
   // What was new when the page opened stays marked while you look at it.
@@ -78,7 +79,7 @@ function Item({ a, fresh }: { a: any; fresh: boolean }) {
     <article className={`card alert-card ${a.kind} ${fresh ? 'fresh' : ''}`}>
       <span className="alert-icon"><Icon name={changed ? 'undo' : up ? 'up' : 'down'} /></span>
       <div className="alert-body">
-        <h3><Link className="cover" href={href}>{changed ? `${a.user_name} ${(a.amount || a.qty) < 0 ? 'reversed' : 'corrected'} #${a.serial}, ${a.name}` : `${a.name} costs ${up ? 'more' : 'less'}`}</Link>{fresh && <span className="dot-new" title="New"><span className="sr">New</span></span>}</h3>
+        <h3><Link className="cover" href={href}>{changed ? `${a.user_name} corrected #${a.serial}, ${a.name}` : `${a.name} costs ${up ? 'more' : 'less'}`}</Link>{fresh && <span className="dot-new" title="New"><span className="sr">New</span></span>}</h3>
         {changed ? (
           <p>{[a.qty ? `${a.qty > 0 ? '+' : ''}${num(a.qty)} ${a.unit}` : '', a.type !== 'use' && a.amount ? `${a.amount > 0 ? '+' : ''}${money(a.amount)}` : ''].filter(Boolean).join(' and ').replaceAll('-', '−')}. “{a.reason}”</p>
         ) : (

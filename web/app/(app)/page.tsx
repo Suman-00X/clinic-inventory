@@ -9,6 +9,7 @@ import { EntryButtons } from '@/components/InventoryTabs';
 import Loading from '@/components/Loader';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { useSession } from '@/lib/session';
 import { day, money, num, whole } from '@/lib/format';
 
@@ -34,9 +35,9 @@ const Title = ({ children, info }: { children: string; info: string }) => <div c
 
 export default function Dashboard() {
   const { can, user, unread } = useSession();
-  const [period, setPeriod] = useState<string>('month');
-  const [date, setDate] = useState('');
-  const [dates, setDates] = useState(NO_DATES);
+  const [period, setPeriod] = useKept<string>('dashboard.period', 'month');
+  const [date, setDate] = useKept('dashboard.date', '');
+  const [dates, setDates] = useKept('dashboard.dates', NO_DATES);
   const custom = period === 'custom';
   const { data: d, error, loading } = useApi(`/dashboard?period=${period}${custom ? `&from=${dates.from}&to=${dates.to}` : date ? `&date=${date}` : ''}`);
   if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
@@ -88,7 +89,7 @@ export default function Dashboard() {
       <Alert>{error}</Alert>
 
       <div className="kpis">
-        <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Everything on the bills dated in this period: products for the inventory plus other expenses, less anything reversed. It counts whether the bill is paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
+        <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Everything on the bills dated in this period: products for the inventory plus other expenses, after corrections. It counts whether the bill is paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
         <Kpi title="Products bought" value={whole(t.stocked)} href={`${bought}&stocked=1`} info="The part of total expenses spent on products that go into the inventory, such as medicines and gloves."><Change now={t.stocked} before={b.stocked} label={vs} /></Kpi>
         <Kpi title="Other expenses" value={whole(t.other)} href={`${bought}&stocked=0`} info="The part of total expenses that never enters the inventory, such as rent, electricity and repairs."><Change now={t.other} before={b.other} label={vs} /></Kpi>
         <Kpi title="Paid back" value={whole(t.paid)} href={`/bills?status=paid&${inDates}`} info="Money the admin paid back to the people who bought things, by the date it was marked as paid back. It can include older bills, so it is not part of total expenses."><Change now={t.paid} before={b.paid} label={vs} /></Kpi>
@@ -112,12 +113,12 @@ export default function Dashboard() {
             <li key={m.id}><Link href={`/products/${m.id}`}>{m.name}</Link><span className="nowrap"><span className="tag b">⚠ {num(m.on_hand - m.expired)} {m.unit}</span> <span className="muted small">level {num(m.min_stock)}</span></span></li>
           ))}</ul> : <p className="muted">All products are above their low-stock level.</p>}
         </section>
-        <section className="card"><Title info="Batches still on the shelf that have expired, or will within 90 days. Take out expired ones as wastage.">Expiring within 90 days</Title>
-          {expired.length > 0 && <p className="alert">{expired.length} expired {expired.length > 1 ? 'batches are' : 'batch is'} still in stock. Take {expired.length > 1 ? 'them' : 'it'} out as wastage.</p>}
+        <section className="card"><Title info="Stock on the shelf that has expired, or will within 90 days. Take out expired ones as wastage.">Expiring within 90 days</Title>
+          {expired.length > 0 && <p className="alert">{expired.length} expired {expired.length > 1 ? 'lots are' : 'lot is'} still in stock. Take {expired.length > 1 ? 'them' : 'it'} out as wastage.</p>}
           {d.expiring.length ? <ul className="plain">{d.expiring.slice(0, 8).map((l: any) => (
-            <li key={l.id}><span><Link href={`/products/${l.material_id}`}>{l.name}</Link> <span className="muted small">{l.batch_no} · {num(l.on_hand)} {l.unit}</span></span>
+            <li key={l.id}><span><Link href={`/products/${l.material_id}`}>{l.name}</Link> <span className="muted small">{num(l.on_hand)} {l.unit}</span></span>
               <span className={`tag ${l.expiry < d.today ? 'b' : 'w'}`}>{l.expiry < d.today ? '⚠ Expired' : 'Expires'} {day(l.expiry)}</span></li>
-          ))}</ul> : <p className="muted">No batches expire soon.</p>}
+          ))}</ul> : <p className="muted">Nothing expires soon.</p>}
         </section>
       </div>
     </div>

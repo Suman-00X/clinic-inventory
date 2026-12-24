@@ -6,6 +6,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { LoaderRing } from '@/components/Loader';
 import { Alert, Field, Modal } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useTrail } from '@/lib/back';
 import { SessionProvider, useSession } from '@/lib/session';
 
 function Side() {
@@ -82,5 +83,6 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  useTrail();
   return <SessionProvider><div className="shell"><Side /><main>{children}</main></div></SessionProvider>;
 }

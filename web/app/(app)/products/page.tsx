@@ -10,15 +10,16 @@ import Loading from '@/components/Loader';
 import Select, { facets, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { money } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 export default function ProductsPage() {
   const { can } = useSession();
   const { data: meta, error, reload } = useApi('/meta');
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
-  const [status, setStatus] = useState('');
+  const [q, setQ] = useKept('products.q', '');
+  const [cat, setCat] = useKept('products.cat', '');
+  const [status, setStatus] = useKept('products.status', '');
   const [edit, setEdit] = useState<{ kind: Kind; record?: any } | null>(null);
   const [del, setDel] = useState<{ kind: 'category' | 'product'; row: any } | null>(null);
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
@@ -45,10 +46,10 @@ export default function ProductsPage() {
       {!shown.length && <p className="muted">Nothing matches these filters.</p>}
       {shown.map((c: any) => (
         <section className="card" key={c.id}>
-          <div className="head tight"><h2><Link href={`/entries?category=${c.id}`}>{c.name}</Link> <Tags c={c} /></h2><div className="row">
+          <div className="head tight"><h2>{c.name} <Tags c={c} /></h2><div className="row">
             {c.active && can.purchase && <button className="link" onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}>+ Product</button>}<Change kind="category" row={c} /></div></div>
           {products(c).length ? <ul className="plain">{products(c).map((m: any) => (
-            <li key={m.id}><span><Link href={c.stocked ? `/products/${m.id}` : `/entries?material=${m.id}`}>{m.name}</Link> {!m.active && <span className="tag">Inactive</span>}{m.unit && <span className="muted small"> per {m.unit}{m.last_price && ` · last ${money(m.last_price)}`}</span>}</span><Change kind="product" row={m} /></li>
+            <li key={m.id}><span>{c.stocked ? <Link href={`/products/${m.id}`}>{m.name}</Link> : m.name} {!m.active && <span className="tag">Inactive</span>}{m.unit && <span className="muted small"> per {m.unit}{m.last_price && ` · last ${money(m.last_price)}`}</span>}</span><Change kind="product" row={m} /></li>
           ))}</ul> : <p className="muted">No products yet.</p>}
         </section>
       ))}

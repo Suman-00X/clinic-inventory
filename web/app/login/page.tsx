@@ -1,11 +1,13 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
+import { clearTrail } from '@/lib/back';
 import { Alert, Field } from '@/components/ui';
 
 export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(clearTrail, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);

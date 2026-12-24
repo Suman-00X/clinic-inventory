@@ -9,6 +9,7 @@ import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { MODES, day, money } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -20,11 +21,11 @@ function Bills() {
   const { can } = useSession();
   const params = useSearchParams();
   const { data: meta } = useApi('/meta');
-  const [status, setStatus] = useState(params.get('status') ?? 'unpaid');
-  const [supplier, setSupplier] = useState(params.get('supplier') ?? '');
-  const [dates, setDates] = useState({ from: params.get('from') ?? NO_DATES.from, to: params.get('to') ?? NO_DATES.to });
-  const [by, setBy] = useState(params.get('by') ?? '');
-  const [category, setCategory] = useState('');
+  const [status, setStatus] = useKept('bills.status', params.get('status') ?? 'unpaid');
+  const [supplier, setSupplier] = useKept('bills.supplier', params.get('supplier') ?? '');
+  const [dates, setDates] = useKept('bills.dates', { from: params.get('from') ?? NO_DATES.from, to: params.get('to') ?? NO_DATES.to });
+  const [by, setBy] = useKept('bills.by', params.get('by') ?? '');
+  const [category, setCategory] = useKept('bills.category', '');
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
   const [paying, setPaying] = useState<any>(null);
@@ -74,8 +75,8 @@ function Bills() {
             <thead><tr><th>Paid by</th><th className="hide-s">Items</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
             <tbody>{d.items.map((b: any) => (
               <tr key={b.id}>
-                <td><button className="link" onClick={() => setBy(String(b.created_by))}><b>{b.by}</b></button><div className="small"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link> · {day(b.bill_date)}</div>
-                  {b.supplier && <div className="small muted">from <button className="link small" onClick={() => setSupplier(String(b.supplier_id))}>{b.supplier}</button></div>}<div className="show-s small"><Items lines={b.lines} /></div></td>
+                <td><b>{b.by}</b><div className="small"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link> · {day(b.bill_date)}</div>
+                  {b.supplier && <div className="small muted">from {b.supplier}</div>}<div className="show-s small"><Items lines={b.lines} /></div></td>
                 <td className="hide-s"><Items lines={b.lines} /></td>
                 <td className="r">{money(b.amount)}{b.paid_amount > 0 && b.due > 0 && <div className="small muted">{money(b.due)} left</div>}</td>
                 <td className="r wrap">

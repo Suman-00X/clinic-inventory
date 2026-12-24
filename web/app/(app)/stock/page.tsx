@@ -9,6 +9,7 @@ import Loading from '@/components/Loader';
 import Select, { facets, toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
+import { useKept } from '@/lib/back';
 import { day, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -18,13 +19,13 @@ export default function StockPage() {
 
 function Stock() {
   const { can } = useSession();
-  const [dates, setDates] = useState(NO_DATES);
+  const [dates, setDates] = useKept('stock.dates', NO_DATES);
   const range = dateQuery(dates);
   const { data, error } = useApi<any[]>(`/stock${range}`);
   const { data: meta } = useApi('/meta');
-  const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
-  const [status, setStatus] = useState(useSearchParams().get('low') === '1' ? 'low' : '');
+  const [q, setQ] = useKept('stock.q', '');
+  const [cat, setCat] = useKept('stock.cat', '');
+  const [status, setStatus] = useKept('stock.status', useSearchParams().get('low') === '1' ? 'low' : '');
   const [cleared, setCleared] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   if (!data || !meta) return error ? <Alert>{error}</Alert> : <Loading />;
@@ -48,7 +49,7 @@ function Stock() {
         <ClearFilters count={[q, cat, status, range].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
       </div>
       <Alert>{error}</Alert>
-      {range && <p className="muted small">In and Out cover the chosen dates, after reversals. Everything else is stock as it is today.</p>}
+      {range && <p className="muted small">In and Out cover the chosen dates, after corrections. Everything else is stock as it is today.</p>}
       <div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet. Choose Add expense to buy the first product.'}</p> : (
           <table>
@@ -61,7 +62,7 @@ function Stock() {
                   <td className="r">{num(m.on_hand)} {m.unit}{m.expired > 0 && <div className="bad small">{num(m.expired)} expired</div>}</td>
                   <td className="r hide-s">{money(m.value)}</td>
                   <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : <span className="muted">None</span>}</td>
-                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Batches</button>{can.use && m.on_hand > 0 && <><span className="dot"> · </span><Link href={`/take-out?product=${m.id}`}>Take out</Link></>}</td>
+                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Expiry dates</button>{can.use && m.on_hand > 0 && <><span className="dot"> · </span><Link href={`/take-out?product=${m.id}`}>Take out</Link></>}</td>
                 </tr>
                 {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /><Link className="small" href={`/entries?material=${m.id}${range.replace('?', '&')}`}>{range ? 'Transactions for this product in these dates' : 'All transactions for this product'}</Link></td></tr>}
               </Fragment>
@@ -79,7 +80,7 @@ function Lots({ id, unit }: { id: number; unit: string }) {
   if (!data.length) return <p className="muted">No stock in hand.</p>;
   return (
     <ul className="plain">{data.map((l) => (
-      <li key={l.id}><span><Link href={`/entries/${l.source_id}`}>{l.batch_no || `#${l.serial}`}</Link> <span className="muted small">received {day(l.received)}{l.supplier && <> from <Link href={`/entries?supplier=${l.supplier_id}`}>{l.supplier}</Link></>}{l.expiry && ` · expires ${day(l.expiry)}`}</span></span><span className="nowrap">{num(l.on_hand)} {unit} · {money(l.value)}</span></li>
+      <li key={l.id}><span><Link href={`/entries/${l.source_id}`}>#{l.serial}</Link> <span className="muted small">received {day(l.received)}{l.supplier && <> from {l.supplier}</>}{l.expiry && ` · expires ${day(l.expiry)}`}</span></span><span className="nowrap">{num(l.on_hand)} {unit} · {money(l.value)}</span></li>
     ))}</ul>
   );
 }

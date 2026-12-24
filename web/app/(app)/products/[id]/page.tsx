@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import BackLink from '@/components/BackLink';
 import { PriceChart } from '@/components/charts';
 import { EntryButtons } from '@/components/InventoryTabs';
 import Loading from '@/components/Loader';
@@ -22,9 +23,9 @@ export default function ProductPage() {
   const last = history.at(-1);
   return (
     <>
-      <p><Link href="/stock">‹ Inventory</Link></p>
+      <BackLink fallback="/stock" />
       <div className="head">
-        <div><Link className="small tap" href={`/entries?category=${p.category_id}`}>{p.category}</Link><h1>{p.name}</h1></div>
+        <div><h1>{p.name}</h1><span className="muted">{p.category}</span></div>
         <EntryButtons product={id} />
       </div>
       <div className="kpis">
@@ -42,8 +43,8 @@ export default function ProductPage() {
             <thead><tr><th>Date</th><th className="hide-s">Supplier</th><th className="r">Quantity</th><th className="r">Per {p.unit}</th><th className="r hide-s">Total</th></tr></thead>
             <tbody>{[...history].reverse().map((h: any) => (
               <tr key={h.id}>
-                <td><Link href={`/entries/${h.id}`}>{day(h.day)}</Link><div className="show-s small"><Link href={`/entries?supplier=${h.supplier_id}`}>{h.supplier}</Link></div></td>
-                <td className="hide-s"><Link href={`/entries?supplier=${h.supplier_id}`}>{h.supplier}</Link></td>
+                <td><Link href={`/entries/${h.id}`}>{day(h.day)}</Link><div className="show-s small">{h.supplier}</div></td>
+                <td className="hide-s">{h.supplier}</td>
                 <td className="r">{num(h.qty)}</td>
                 <td className="r">{money(h.price)}{h.previous !== null && h.price !== h.previous && <div><span className={`tag ${h.price > h.previous ? 'b' : 'g'}`}>{h.price > h.previous ? '▲' : '▼'} {money(Math.abs(h.price - h.previous))}</span></div>}</td>
                 <td className="r hide-s">{money(h.amount)}</td>
