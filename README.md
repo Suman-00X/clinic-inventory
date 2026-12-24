@@ -72,7 +72,7 @@ It asks for the new database's address and refuses one that already has tables. 
 
 ## Permissions
 
-The admin ticks what each user may do in **Settings → Users and permissions**. Everyone signed in can read the dashboard, stock, transactions and bills.
+The admin ticks what each user may do in **Settings → Users**. Everyone signed in can read the dashboard, stock, transactions and bills.
 
 | Permission | Allows |
 |---|---|

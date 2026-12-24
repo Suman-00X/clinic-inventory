@@ -18,7 +18,7 @@ import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
-const TABS = ['Users and permissions', 'Take-out reasons', 'Organisation', 'Audit log'] as const;
+const TABS = ['Users', 'Take-out reasons', 'Organisation', 'Audit log'] as const;
 
 export default function SettingsPage() {
   return <Suspense><Settings /></Suspense>;
@@ -26,14 +26,15 @@ export default function SettingsPage() {
 
 function Settings() {
   const { can } = useSession();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Users and permissions');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Users');
   const asked = useSearchParams().get('tab');
   useEffect(() => { if (asked === 'organisation') setTab('Organisation'); }, [asked]);
   if (!can.admin) return <Alert>Only the admin can open settings.</Alert>;
   return (
     <>
-      <div className="head"><h1>Settings</h1><div className="seg" role="group" aria-label="Section">{TABS.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div></div>
-      {tab === 'Users and permissions' ? <Users /> : tab === 'Take-out reasons' ? <Reasons /> : tab === 'Organisation' ? <Organisation /> : <Audit />}
+      <div className="head"><h1>Settings</h1></div>
+      <div className="head tabs-row"><div className="tabs" role="group" aria-label="Section">{TABS.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div></div>
+      {tab === 'Users' ? <Users /> : tab === 'Take-out reasons' ? <Reasons /> : tab === 'Organisation' ? <Organisation /> : <Audit />}
     </>
   );
 }
@@ -69,10 +70,10 @@ function Users() {
       <table className="stack perms"><thead>
         <tr><th>User</th>{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
       </thead><tbody>{paged(sorted(data ?? [], t, { name: (u) => u.name }), t).map((u) => (
-        <tr key={u.id} className={added?.id === u.id ? 'is-target' : ''}>
+        <tr key={u.id} className={`${added?.id === u.id ? 'is-target' : ''} ${u.is_admin ? 'is-admin' : ''}`}>
           <td className="who"><b>{u.name}</b> <span className={`tag ${!u.active ? 'b' : u.role === 'Admin' ? 'g' : ['Manager', 'Admin*'].includes(u.role) ? 'o' : ''}`}>{u.active ? u.role : 'Disabled'}</span><div className="muted small">{u.username}{u.id === user.id && ' (you)'}</div></td>
           {PERMISSIONS.map(([k, l]) => <td key={k} className="tick"><label><input type="checkbox" aria-label={`${u.name}: ${l}`} checked={u.permissions.includes(k)} disabled={Boolean(saving) || u.is_admin} onChange={(e) => save(u, k, e.target.checked)} /><span className="show-s">{l}</span></label></td>)}
-          <td className="r"><button className="link" onClick={() => setEdit(u)}>Edit</button></td>
+          <td className="r edit"><button className="link" aria-label={`Edit ${u.name}`} onClick={() => setEdit(u)}>Edit</button></td>
         </tr>
       ))}</tbody></table>
       <Pager page={t.page} total={data?.length ?? 0} onPage={t.go} />
@@ -100,7 +101,7 @@ function Organisation() {
   return (
     <section className="card"><h2>Organisation</h2>
       <form onSubmit={submit} style={{ maxWidth: 420 }}>
-        <Field label="Organisation name" hint="shown to everyone at the top of the menu"><input maxLength={80} placeholder="e.g. ABC Hospitals" value={name} onChange={(e) => { setName(e.target.value); setMessage(''); }} /></Field>
+        <Field label="Organisation name" hint="shown to everyone at the top of the screen"><input maxLength={80} placeholder="e.g. ABC Hospitals" value={name} onChange={(e) => { setName(e.target.value); setMessage(''); }} /></Field>
         <Alert>{error}</Alert>{message && <p className="done" role="status">{message}</p>}
         <button className="btn primary">Save</button>
       </form>
@@ -113,7 +114,7 @@ function Reasons() {
   const [edit, setEdit] = useState<any>(null);
   return (
     <section className="card">
-      <div className="head"><h2>Why products are taken out</h2><button className="btn primary" onClick={() => setEdit({})}>Add reason</button></div>
+      <div className="head"><h2>Take-out reasons</h2><button className="btn primary" onClick={() => setEdit({})}>Add reason</button></div>
       <Alert>{error}</Alert>
       <ul className="plain">{data?.reasons.map((r: any) => <li key={r.id}><span>{r.name} {!r.active && <span className="tag">Inactive</span>} {!r.allow_expired && <span className="muted small">never takes expired stock</span>}</span><button className="link" onClick={() => setEdit(r)}>Edit</button></li>)}</ul>
       {edit && <QuickAdd kind="reason" meta={data} record={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void reload(); }} />}
@@ -147,7 +148,7 @@ function Audit() {
       </Filters>
       <Alert>{error}</Alert>
       {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
-        <LoadBox busy={loading}><SortBar t={t} /><table className="stack"><thead><tr><Th t={t} k="when" /><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
+        <LoadBox busy={loading}><SortBar t={t} /><table className="stack log"><thead><tr><Th t={t} k="when" /><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
           <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td>{ACTIONS[a.action] ?? a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k, v]) => k !== 'id' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') || 'none' : v}`).join(' · ')}</td></tr>
         ))}</tbody></table></LoadBox>
       )}

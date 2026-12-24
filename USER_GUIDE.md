@@ -53,8 +53,8 @@ The admin ticks up to five boxes for each person. The ticks decide the role, whi
 
 ## First-time setup (admin)
 
-1. **Settings → Users and permissions → Add user.** Give each person their own account, then tick what they may do in their row. Ticks save at once. To add another admin, tick **This user is an admin** while adding them; their permissions can't be changed afterwards. Don't share accounts, because the history shows who did what.
-2. **Settings → Organisation.** Enter your organisation's name, such as ABC Hospitals. Everyone sees it at the top of the menu.
+1. **Settings → Users → Add user.** Give each person their own account, then tick what they may do in their row. Ticks save at once. To add another admin, tick **This user is an admin** while adding them; their permissions can't be changed afterwards. Don't share accounts, because the history shows who did what.
+2. **Settings → Organisation.** Enter your organisation's name, such as ABC Hospitals. Everyone sees it in the bar at the top of the screen.
 3. **Inventory → Products.** Check the categories, and keep them few. You can add products here, or while adding a bill. For each product, set:
    - **Unit:** how you count it, such as strip, box, vial or piece. Always buy and take out in the same unit.
    - **Low-stock level:** you get an alert at or below this number. Use 0 for no alert.
@@ -184,6 +184,6 @@ Click any product to see a chart of the price per unit and the quantity of every
 
 **It says only some stock is available, but the shelf has more.** The rest may be expired, or received after the date you chose. 
 
-**A staff member has left.** The admin opens **Settings → Users and permissions → Edit** and unticks **Active**. They are signed out at once, and their past transactions stay.
+**A staff member has left.** The admin opens **Settings → Users → Edit** and unticks **Active**. They are signed out at once, and their past transactions stay.
 
 **We stopped using a product or supplier.** If it was never used, delete it. Otherwise edit it and untick **Active**: it leaves the dropdowns, and its history stays.
