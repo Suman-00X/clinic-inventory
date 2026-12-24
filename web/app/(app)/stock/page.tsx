@@ -2,9 +2,10 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useState } from 'react';
+import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import InventoryTabs from '@/components/InventoryTabs';
-import Select, { toOptions } from '@/components/Select';
+import Select, { facets, toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { day, money, num } from '@/lib/format';
@@ -22,21 +23,28 @@ function Stock() {
   const { data: meta } = useApi('/meta');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
-  const [low, setLow] = useState(useSearchParams().get('low') === '1');
+  const [status, setStatus] = useState(useSearchParams().get('low') === '1' ? 'low' : '');
+  const [cleared, setCleared] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   if (!data || !meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
 
   const cats = meta.categories.filter((c: any) => c.stocked);
   const isLow = (m: any) => m.active && m.min_stock > 0 && m.on_hand - m.expired <= m.min_stock;
-  const rows = data.filter((m) => (m.active || m.on_hand > 0 || can.lists) && (!cat || String(m.category_id) === cat) && (!low || isLow(m)) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const found = data.filter((m) => (m.active || m.on_hand > 0 || can.lists) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const soon = new Date(Date.parse(meta.today) + 90 * 86_400_000).toISOString().slice(0, 10);
+  const { rows, allowed } = facets(found, {
+    category: (m: any) => [String(m.category_id)],
+    status: (m: any) => [m.on_hand > 0 ? 'in' : 'out', isLow(m) ? 'low' : '', m.expired > 0 ? 'expired' : '', m.next_expiry && m.next_expiry >= meta.today && m.next_expiry <= soon ? 'soon' : ''],
+  }, { category: cat, status });
   return (
     <>
       <InventoryTabs>{can.export && <a className="btn" href={`/api/export/stock${range}`}>Export</a>}</InventoryTabs>
       <div className="row filters">
         <input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={toOptions(cats)} />
-        <DateFilter value={dates} onChange={setDates} />
-        <button className="btn" aria-pressed={low} onClick={() => setLow(!low)}>{low ? 'Show all' : `Low stock only (${data.filter(isLow).length})`}</button>
+        <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={within(toOptions(cats), allowed.category, cat)} />
+        <Select label="Status" empty="Any stock level" value={status} onChange={setStatus} options={within([['in', 'In stock'], ['out', 'Out of stock'], ['low', 'Low stock'], ['expired', 'Has expired stock'], ['soon', 'Expires within 90 days']].map(([value, label]) => ({ value, label })), allowed.status, status)} />
+        <DateFilter key={cleared} value={dates} onChange={setDates} />
+        <ClearFilters count={[q, cat, status, range].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
       </div>
       <Alert>{error}</Alert>
       {range && <p className="muted small">In and Out cover the chosen dates, after reversals. Everything else is stock as it is today.</p>}

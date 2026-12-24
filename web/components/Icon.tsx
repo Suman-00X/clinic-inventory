@@ -12,6 +12,7 @@ const PATHS = {
   down: 'M4 7l6 6 4-4 6 8M15 17h5v-5',
   undo: 'M4 9h10a6 6 0 010 12H9M8 5L4 9l4 4',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
+  x: 'M6 6l12 12M18 6L6 18',
   chevron: 'M6 9l6 6 6-6',
   check: 'M5 12.5l4.5 4.5L19 7',
   camera: 'M4 7h4l2-3h4l2 3h4v13H4zM12 17a4 4 0 100-8 4 4 0 000 8z',

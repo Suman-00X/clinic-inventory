@@ -1,10 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import ClearFilters from '@/components/ClearFilters';
 import DeleteModal from '@/components/DeleteModal';
 import Icon from '@/components/Icon';
 import InventoryTabs from '@/components/InventoryTabs';
-import QuickAdd, { type Kind } from '@/components/QuickAdd';
+import QuickAdd, { categoryOptions, type Kind } from '@/components/QuickAdd';
+import Select, { facets, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { money } from '@/lib/format';
@@ -14,38 +16,45 @@ export default function ProductsPage() {
   const { can } = useSession();
   const { data: meta, error, reload } = useApi('/meta');
   const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
+  const [status, setStatus] = useState('');
   const [edit, setEdit] = useState<{ kind: Kind; record?: any } | null>(null);
   const [del, setDel] = useState<{ kind: 'category' | 'product'; row: any } | null>(null);
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
   if (!meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
-  const Change = ({ kind, row }: { kind: 'category' | 'product'; row: any }) => <span className="row nowrap">{can.edit && <button className="link" onClick={() => setEdit({ kind, record: row })}>Edit</button>}{can.delete && <button className="link bad" onClick={() => setDel({ kind, row })}>Delete</button>}</span>;
+  const Change = ({ kind, row }: { kind: 'category' | 'product'; row: any }) => <span className="row nowrap">{can.lists && <button className="link" onClick={() => setEdit({ kind, record: row })}>Edit</button>}{can.lists && <button className="link bad" onClick={() => setDel({ kind, row })}>Delete</button>}</span>;
   const has = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
-  const products = (c: any) => meta.materials.filter((m: any) => m.category_id === c.id && (has(m.name) || has(c.name)));
-  const section = (stocked: boolean) => meta.categories.filter((c: any) => c.stocked === stocked && (has(c.name) || products(c).length));
+  const nameOf = (id: number) => meta.categories.find((c: any) => c.id === id)?.name ?? '';
+  const { rows, allowed } = facets(meta.materials.filter((m: any) => has(m.name) || has(nameOf(m.category_id))), { category: (m: any) => [String(m.category_id)], status: (m: any) => [m.active ? 'on' : 'off'] }, { category: cat, status });
+  const products = (c: any) => rows.filter((m: any) => m.category_id === c.id);
+  // An empty category shows only while no filter asks for products.
+  const shown = meta.categories.filter((c: any) => products(c).length || (!status && (!cat || String(c.id) === cat) && has(c.name)));
   return (
     <>
       <InventoryTabs>{can.purchase && <>
         <button className="btn" onClick={() => setEdit({ kind: 'category' })}><Icon name="plus" size={18} />New category</button>
         <button className="btn" onClick={() => setEdit({ kind: 'product' })}><Icon name="plus" size={18} />New product</button></>}
       </InventoryTabs>
-      <div className="row filters"><input type="search" placeholder="Search categories and products" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="row filters"><input type="search" placeholder="Search categories and products" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={within(categoryOptions(meta.categories), allowed.category, cat)} />
+        <Select label="Status" empty="Active and inactive" value={status} onChange={setStatus} options={within([{ value: 'on', label: 'Active' }, { value: 'off', label: 'Inactive' }], allowed.status, status)} />
+        <ClearFilters count={[q, cat, status].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); }} />
+      </div>
       <Alert>{error}</Alert>
-      {section(true).map((c: any) => (
+      {!shown.length && <p className="muted">Nothing matches these filters.</p>}
+      {shown.map((c: any) => (
         <section className="card" key={c.id}>
           <div className="head tight"><h2><Link href={`/entries?category=${c.id}`}>{c.name}</Link> <Tags c={c} /></h2><div className="row">
             {c.active && can.purchase && <button className="link" onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}>+ Product</button>}<Change kind="category" row={c} /></div></div>
           {products(c).length ? <ul className="plain">{products(c).map((m: any) => (
-            <li key={m.id}><span><Link href={`/products/${m.id}`}>{m.name}</Link> {!m.active && <span className="tag">Inactive</span>}<span className="muted small"> per {m.unit}{m.last_price && ` · last ${money(m.last_price)}`}</span></span><Change kind="product" row={m} /></li>
+            <li key={m.id}><span><Link href={c.stocked ? `/products/${m.id}` : `/entries?material=${m.id}`}>{m.name}</Link> {!m.active && <span className="tag">Inactive</span>}{m.unit && <span className="muted small"> per {m.unit}{m.last_price && ` · last ${money(m.last_price)}`}</span>}</span><Change kind="product" row={m} /></li>
           ))}</ul> : <p className="muted">No products yet.</p>}
         </section>
       ))}
-      <section className="card"><h2>Other expenses, not in the inventory</h2>
-        <ul className="plain">{section(false).map((c: any) => <li key={c.id}><span><Link href={`/entries?category=${c.id}`}>{c.name}</Link> <Tags c={c} /></span><Change kind="category" row={c} /></li>)}</ul>
-      </section>
       {del && <DeleteModal what={del.kind} name={del.row.name} path={`${del.kind === 'category' ? '/categories' : '/materials'}/${del.row.id}`} onClose={() => setDel(null)} onDone={() => { setDel(null); void reload(); }} />}
       {edit && <QuickAdd kind={edit.kind} meta={meta} record={edit.record} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void reload(); }} />}
     </>
   );
 }
 
-const Tags = ({ c }: { c: any }) => <>{!c.active && <span className="tag">Inactive</span>} {c.proof_required && <span className="tag">Bill photo required</span>}</>;
+const Tags = ({ c }: { c: any }) => <>{!c.active && <span className="tag">Inactive</span>} {!c.stocked && <span className="tag o">Not kept in the inventory</span>}</>;

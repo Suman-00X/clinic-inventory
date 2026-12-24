@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { PriceChart } from '@/components/charts';
 import { EntryButtons } from '@/components/InventoryTabs';
 import { Alert } from '@/components/ui';
@@ -9,8 +10,12 @@ import { day, money, num } from '@/lib/format';
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { data, error } = useApi(`/products/${id}`);
-  if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  // An expense such as rent has no stock or unit price: its transactions say it all.
+  const expense = data && !data.product.unit;
+  useEffect(() => { if (expense) router.replace(`/entries?material=${id}`); }, [expense]);
+  if (!data || expense) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
   const { product: p, history } = data;
   const prices = history.map((h: any) => h.price);
   const last = history.at(-1);

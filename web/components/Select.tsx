@@ -5,6 +5,19 @@ import Icon from './Icon';
 export type Option = { value: string; label: string; note?: string; group?: string };
 export const toOptions = (rows: any[] | undefined): Option[] => (rows ?? []).map((r) => ({ value: String(r.id), label: r.name }));
 
+/** Keeps the choices that still match the other filters, and always the chosen one. */
+export const within = (options: Option[], allowed: string[] | null | undefined, value = '') => (allowed ? options.filter((o) => o.value === value || allowed.includes(o.value)) : options);
+
+/** The same rule for lists that are already on the page: values of rows that match all the other chosen filters. */
+export function facets<T, K extends string>(rows: T[], dims: Record<K, (r: T) => string[]>, chosen: Record<K, string>) {
+  const keys = Object.keys(dims) as K[];
+  const fits = (r: T, k: K) => !chosen[k] || dims[k](r).includes(chosen[k]);
+  return {
+    rows: rows.filter((r) => keys.every((k) => fits(r, k))),
+    allowed: Object.fromEntries(keys.map((k) => [k, [...new Set(rows.filter((r) => keys.every((o) => o === k || fits(r, o))).flatMap((r) => dims[k](r)))]])) as Record<K, string[]>,
+  };
+}
+
 /** Puts an open popover next to its button, inside the screen. Phones show it as a sheet from the bottom instead (see CSS). */
 export function place(pop: HTMLElement, button: HTMLElement, minWidth = 240) {
   const r = button.getBoundingClientRect();
@@ -70,7 +83,7 @@ export default function Select({ value, onChange, options, label, placeholder = 
   }
   return (
     <div className="select">
-      <button ref={button} type="button" className={`select-btn ${chosen ? '' : 'is-empty'}`} popoverTarget={`${id}-pop`} disabled={disabled}
+      <button ref={button} type="button" className={`select-btn ${chosen ? '' : 'is-empty'} ${empty && value ? 'is-set' : ''}`} popoverTarget={`${id}-pop`} disabled={disabled}
         aria-label={label} aria-describedby={`${id}-value`} aria-haspopup="listbox" aria-expanded={open}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); pop.current?.showPopover(); } }}>
         <span id={`${id}-value`}>{chosen?.label ?? empty ?? placeholder}</span><Icon name="chevron" size={16} />
