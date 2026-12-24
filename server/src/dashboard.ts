@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { allow, requireAuth } from './auth.ts';
+import { allow, requireAuth, requireCan } from './auth.ts';
 import { many, one, pool } from './db.ts';
 import { HttpError, ORDER_ERROR, inOrder, parseRange, today, zDate } from './lib.ts';
 import { stockList, supplierDues } from './masters.ts';
@@ -12,13 +12,15 @@ dashboardRouter.use(requireAuth);
 const BUCKETS: Record<Period, number> = { day: 14, month: 12, quarter: 8, year: 5 };
 const EXPIRY_DAYS = 90;
 
+/** Spending is what was bought. Products used only change quantities, so they carry no price here. */
 const totals = (from: string, to: string) =>
   one(
     pool,
-    `SELECT ${['purchase', 'expense', 'payment', 'issue', 'wastage']
-      .map((t) => `coalesce(sum(amount) FILTER (WHERE type = '${t}'), 0) AS ${t}`)
-      .join(', ')},
-            count(*) FILTER (WHERE seq = 0) AS entries, count(*) FILTER (WHERE seq > 0) AS adjustments
+    `SELECT coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND material_id IS NOT NULL), 0) AS stocked,
+            coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND material_id IS NULL), 0) AS other,
+            count(*) FILTER (WHERE seq = 0 AND type = 'purchase') AS added, count(*) FILTER (WHERE seq = 0 AND type = 'use') AS used,
+            count(*) FILTER (WHERE seq > 0) AS adjustments,
+            (SELECT coalesce(sum(paid_amount), 0) FROM bills WHERE paid_on BETWEEN $1 AND $2) AS paid
        FROM ledger WHERE day BETWEEN $1 AND $2`,
     [from, to],
   );
@@ -44,31 +46,33 @@ dashboardRouter.get('/dashboard', async (req, res) => {
   const now = today();
   const { period, range, previous, buckets } = choosePeriod(req.query, now);
 
-  const [current, before, trend, byCategory, topUsed, stock, dues, expiring] = await Promise.all([
+  const [current, before, trend, byCategory, used, stock, bills, expiring] = await Promise.all([
     totals(range.from, range.to),
     totals(previous.from, previous.to),
     many(
       pool,
-      `SELECT b.ord, coalesce(sum(l.amount) FILTER (WHERE l.type = 'purchase'), 0) AS purchase,
-              coalesce(sum(l.amount) FILTER (WHERE l.type = 'expense'), 0) AS expense
-         FROM unnest($1::date[], $2::date[]) WITH ORDINALITY AS b(f, t, ord) LEFT JOIN ledger l ON l.day BETWEEN b.f AND b.t
+      `SELECT b.ord, coalesce(sum(l.amount) FILTER (WHERE l.material_id IS NOT NULL), 0) AS stocked,
+              coalesce(sum(l.amount) FILTER (WHERE l.material_id IS NULL), 0) AS other
+         FROM unnest($1::date[], $2::date[]) WITH ORDINALITY AS b(f, t, ord) LEFT JOIN ledger l ON l.type = 'purchase' AND l.day BETWEEN b.f AND b.t
         GROUP BY b.ord ORDER BY b.ord`,
       [buckets.map((b) => b.from), buckets.map((b) => b.to)],
     ),
     many(
       pool,
-      `SELECT c.id, c.name, c.kind, sum(l.amount) AS amount FROM ledger l JOIN categories c ON c.id = l.category_id
-        WHERE l.day BETWEEN $1 AND $2 AND l.type IN ('purchase', 'expense') GROUP BY c.id HAVING sum(l.amount) <> 0 ORDER BY amount DESC`,
+      `SELECT c.id, c.name, sum(l.amount) AS amount FROM ledger l JOIN categories c ON c.id = l.category_id
+        WHERE l.day BETWEEN $1 AND $2 AND l.type = 'purchase' GROUP BY c.id HAVING sum(l.amount) <> 0 ORDER BY amount DESC`,
       [range.from, range.to],
     ),
     many(
       pool,
-      `SELECT m.id, m.name, m.unit, sum(l.qty) AS qty, sum(l.amount) AS amount FROM ledger l JOIN materials m ON m.id = l.material_id
-        WHERE l.day BETWEEN $1 AND $2 AND l.type = 'issue' GROUP BY m.id HAVING sum(l.amount) > 0 ORDER BY amount DESC LIMIT 6`,
+      `SELECT m.id, m.name, m.unit, coalesce(sum(l.qty) FILTER (WHERE NOT r.allow_expired), 0) AS used,
+              coalesce(sum(l.qty) FILTER (WHERE r.allow_expired), 0) AS lost
+         FROM ledger l JOIN materials m ON m.id = l.material_id JOIN use_reasons r ON r.id = l.reason_id
+        WHERE l.day BETWEEN $1 AND $2 GROUP BY m.id HAVING sum(l.qty) > 0 ORDER BY count(*) DESC, m.name LIMIT 8`,
       [range.from, range.to],
     ),
     stockList(),
-    supplierDues(),
+    one(pool, 'SELECT coalesce(sum(due), 0) AS due, count(*) FILTER (WHERE due > 0) AS unpaid FROM bill_totals', []),
     many(
       pool,
       `SELECT l.id, m.id AS material_id, m.name, m.unit, l.batch_no, l.expiry, l.on_hand FROM lots l JOIN materials m ON m.id = l.material_id
@@ -79,12 +83,11 @@ dashboardRouter.get('/dashboard', async (req, res) => {
 
   res.json({
     today: now, period, range, previous, totals: current, before,
-    trend: buckets.map((b, i) => ({ ...b, purchase: trend[i].purchase, expense: trend[i].expense })),
-    byCategory, topUsed, expiring,
+    trend: buckets.map((b, i) => ({ ...b, stocked: trend[i].stocked, other: trend[i].other })),
+    byCategory, used, expiring, bills,
     stockValue: stock.reduce((s, m) => s + m.value, 0),
     // Expired stock can't be used, so it doesn't count towards the level.
     lowStock: stock.filter((m) => m.active && m.min_stock > 0 && m.on_hand - m.expired <= m.min_stock),
-    dues: { total: dues.reduce((s, d) => s + Math.max(d.due, 0), 0), suppliers: dues.filter((d) => d.due > 0).slice(0, 5) },
   });
 });
 
@@ -107,26 +110,38 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
   if (req.params.what === 'ledger') {
     const rows = await many(
       pool,
-      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, t.batch_no, e.party, e.reference, e.payment_mode, u.name AS by
+      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, t.batch_no, r.name AS reason, e.item, e.party, e.reference, u.name AS by
          FROM ledger l JOIN entries e ON e.id = l.entry_id JOIN users u ON u.id = l.created_by
          LEFT JOIN categories c ON c.id = l.category_id LEFT JOIN materials m ON m.id = l.material_id
          LEFT JOIN suppliers s ON s.id = l.supplier_id LEFT JOIN lots t ON t.id = e.lot_id
+         LEFT JOIN use_reasons r ON r.id = l.reason_id
         WHERE l.day BETWEEN $1 AND $2 ORDER BY l.day, l.serial, l.seq`,
       [range.from ?? '-infinity', range.to ?? 'infinity'],
     );
     out = csv(
-      ['Date', 'No.', 'Type', 'Line', 'Category', 'Material', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Issued / paid to', 'Reference', 'Payment mode', 'Note / reason', 'Proof', 'By'],
+      ['Date', 'No.', 'Type', 'Line', 'Category', 'Product / item', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Used by / paid to', 'Bill no.', 'Note / reason', 'Proof', 'By'],
       rows.map((r) => [
-        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type, r.seq === 0 ? 'Entry' : r.amount < 0 || r.qty < 0 ? 'Reversal' : 'Correction',
-        r.category, r.material, r.batch_no, r.qty, r.unit, r.amount / 100, r.supplier, r.party, r.reference, r.payment_mode, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
+        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? 'Added' : 'Old stock entry', r.seq === 0 ? 'Entry' : r.amount < 0 || r.qty < 0 ? 'Reversal' : 'Correction',
+        r.category, r.material ?? r.item, r.batch_no, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.party, r.reference, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
       ]),
     );
   } else if (req.params.what === 'stock') {
     out = csv(
-      ['Material', 'Category', 'In stock', 'Unit', 'Of which expired', 'Low-stock level', 'Value (Rs)', 'Next expiry', ...(dated ? ['In during dates', 'Out during dates'] : [])],
+      ['Product', 'Category', 'In stock', 'Unit', 'Of which expired', 'Low-stock level', 'Value (Rs)', 'Next expiry', ...(dated ? ['In during dates', 'Out during dates'] : [])],
       (await stockList(range)).map((m) => [m.name, m.category, m.on_hand, m.unit, m.expired, m.min_stock, m.value / 100, m.next_expiry, ...(dated ? [m.moved_in, m.moved_out] : [])]),
     );
-  } else if (req.params.what === 'dues') {
+  } else if (req.params.what === 'bills') {
+    const rows = await many(
+      pool,
+      `SELECT b.*, s.name AS supplier FROM bill_totals b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.bill_date BETWEEN $1 AND $2 ORDER BY b.bill_date, b.serial`,
+      [range.from ?? '-infinity', range.to ?? 'infinity'],
+    );
+    out = csv(
+      ['Bill date', 'Entry no.', 'Supplier', 'Bill no.', 'Amount (Rs)', 'Paid (Rs)', 'Due (Rs)', 'Paid on', 'Payment mode', 'Payment note', 'Payment proof'],
+      rows.map((b) => [b.bill_date, b.serial, b.supplier, b.reference, b.amount / 100, b.paid_amount / 100, b.due / 100, b.paid_on, b.paid_mode, b.paid_note, b.paid_on ? (b.paid_proof_id ? 'Yes' : 'No') : null]),
+    );
+  } else if (req.params.what === 'suppliers') {
+    requireCan(req.user, 'lists');
     out = csv(
       ['Supplier', 'Phone', 'GSTIN', ...(dated ? ['Purchased during dates (Rs)', 'Paid during dates (Rs)', 'Due today (Rs)'] : ['Purchased (Rs)', 'Paid (Rs)', 'Due (Rs)'])],
       (await supplierDues(range)).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.paid / 100, s.due / 100]),
