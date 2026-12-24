@@ -5,11 +5,10 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/Icon';
 import { Alert, Field, Modal } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accessLabel } from '@/lib/format';
 import { SessionProvider, useSession } from '@/lib/session';
 
 function Side() {
-  const { user, can, unread } = useSession();
+  const { user, can, unread, hospital } = useSession();
   const path = usePathname();
   const [pw, setPw] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -29,7 +28,7 @@ function Side() {
   );
   return (
     <aside className="side">
-      <Link className="brand" href="/"><span className="logo"><Icon name="plus" size={18} /></span>Clinic Inventory</Link>
+      <Link className="brand" href="/"><span>Welcome <b>{user.name}</b> <span className="muted">({user.role})</span></span>{hospital && <span className="hospital">{hospital}</span>}</Link>
       <nav aria-label="Main">{links.map(([h, l, icon, also]) => (
         <Link key={h} href={h} aria-current={under(h) || also.some(under) ? 'page' : undefined}>
           <span className="nav-icon"><Icon name={icon} />{h === '/alerts' && unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}<span className="sr"> new</span></span>}</span>{l}
@@ -37,11 +36,11 @@ function Side() {
       ))}</nav>
       {can.admin && <Link className="settings-link" href="/settings" aria-current={under('/settings') ? 'page' : undefined}><span className="nav-icon"><Icon name="gear" /></span>Settings</Link>}
       <div className="me wide">
-        <b>{user.name}</b><div className="muted">{accessLabel(user.permissions)}</div>{account}
+        {account}
       </div>
       <button className="account-btn" popoverTarget="account" aria-label="Your account"><Icon name="user" /></button>
       <div id="account" ref={menu} popover="auto" className="pop account">
-        <b>{user.name}</b><div className="muted small">{accessLabel(user.permissions)}</div>
+        <div className="who-line"><b>{user.name}</b> <span className="muted">({user.role})</span></div>
         {can.admin && <Link href="/settings" onClick={() => menu.current?.hidePopover()}>Settings</Link>}{account}
       </div>
       {pw && <PasswordModal onClose={() => setPw(false)} />}

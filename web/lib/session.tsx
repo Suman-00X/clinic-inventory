@@ -3,8 +3,8 @@ import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 
-export type Session = { user: { id: number; name: string; username: string; permissions: string[] }; can: Record<string, boolean> };
-type Context = Session & { unread: number; refreshAlerts: () => void };
+export type Session = { user: { id: number; name: string; username: string; permissions: string[]; role: string }; can: Record<string, boolean>; hospital: string };
+type Context = Session & { unread: number; refreshAlerts: () => void; setHospital: (name: string) => void };
 const Ctx = createContext<Context | null>(null);
 export const useSession = () => useContext(Ctx)!;
 
@@ -28,5 +28,5 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   if (error) return <p className="alert center-note">{error}</p>;
   if (!session) return <p className="muted center-note">Loading…</p>;
-  return <Ctx.Provider value={{ ...session, unread, refreshAlerts }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...session, unread, refreshAlerts, setHospital: (hospital) => setSession({ ...session, hospital }) }}>{children}</Ctx.Provider>;
 }

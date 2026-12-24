@@ -1,23 +1,28 @@
 /** What an entry is: added, or the reason it was taken out. */
-export const kindOf = (e: any): string => (e.type === 'purchase' ? (e.material_id ? 'Added' : 'Expense') : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
+export const kindOf = (e: any): string => (e.type === 'purchase' ? (e.qty !== null ? 'Added' : 'Expense') : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
 export const nameOf = (e: any): string => e.material ?? e.item ?? e.category;
 /** Only what was bought has a price. */
 export const isPriced = (e: any) => e.type === 'purchase' || e.type === 'opening';
 export const MODES = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', card: 'Card', cheque: 'Cheque' } as const;
-/** Key, column title, explanation, and the group its column sits under. */
-export const PERMISSIONS: [string, string, string, string][] = [
-  ['admin', 'Admin', 'Everything, including users and the audit log', ''],
-  ['purchase', 'Add expense', 'Add products and other expenses, and create categories, products and suppliers', 'Transactions'],
-  ['use', 'Take out', 'Take products out of the inventory', 'Transactions'],
-  ['pay', 'Pay bills', 'Mark bills as paid', 'Transactions'],
-  ['view', 'View', 'See the Products and Suppliers tabs', 'Products and suppliers'],
-  ['edit', 'Edit', 'Change categories, products and suppliers', 'Products and suppliers'],
-  ['delete', 'Delete', 'Delete categories, products and suppliers that were never used', 'Products and suppliers'],
-  ['alerts', 'Alerts', 'Get alerts about price changes and reversed transactions', 'Other'],
-  ['export', 'Export', 'Download CSV files', 'Other'],
+/** Key, column title and explanation of each box. All five ticked make an admin. */
+export const PERMISSIONS: [string, string, string][] = [
+  ['purchase', 'Add expense', 'Add bills. Also see the Products and Suppliers lists, and add categories, products and suppliers to them.'],
+  ['use', 'Take out', 'Take products out of the inventory.'],
+  ['lists', 'Edit lists', 'Change or delete categories, products and suppliers.'],
+  ['alerts', 'Alerts', 'Get alerts about price changes and corrections.'],
+  ['export', 'Download CSV', 'Download lists as files that open in Excel.'],
 ];
-export const accessLabel = (p: string[]) =>
-  p.includes('admin') ? 'Admin' : p.includes('purchase') && p.includes('use') ? 'Manager' : p.includes('purchase') ? 'Can add' : p.includes('use') ? 'Can use' : p.length ? 'Custom' : 'Read only';
+/** What the audit log records, in plain words. */
+export const ACTIONS: Record<string, string> = {
+  login: 'Signed in', 'password.change': 'Changed own password', 'user.create': 'Added a user', 'user.update': 'Changed a user',
+  'entry.create': 'Added a transaction', 'entry.reversal': 'Reversed a transaction', 'entry.correction': 'Corrected a transaction',
+  'settings.update': 'Changed the hospital name',
+  'bill.paid': 'Marked a bill as paid back', 'bill.unpaid': 'Marked a bill as not paid back',
+  'categories.create': 'Added a category', 'categories.update': 'Changed a category', 'categories.delete': 'Deleted a category',
+  'materials.create': 'Added a product', 'materials.update': 'Changed a product', 'materials.delete': 'Deleted a product',
+  'suppliers.create': 'Added a supplier', 'suppliers.update': 'Changed a supplier', 'suppliers.delete': 'Deleted a supplier',
+  'use_reasons.create': 'Added a take-out reason', 'use_reasons.update': 'Changed a take-out reason', 'use_reasons.delete': 'Deleted a take-out reason',
+};
 
 export const money = (paise: number) =>
   `${paise < 0 ? '−' : ''}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
