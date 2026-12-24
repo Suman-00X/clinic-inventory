@@ -9,7 +9,7 @@ let meta: any, material: number, supplier: number;
 before(async () => {
   s = await start('access');
   as.admin = await s.login('admin', 'admin-pass');
-  const people = { purchaser: ['purchase'], user: ['use'], manager: ['purchase', 'use'], accounts: ['pay', 'edit', 'alerts', 'export'], viewer: [] };
+  const people = { purchaser: ['purchase'], user: ['use'], manager: ['purchase', 'use'], accounts: ['lists', 'alerts', 'export'], viewer: [] };
   await Promise.all(Object.entries(people).map(async ([name, permissions]) => {
     const r = await as.admin.post('/users', { username: name, name, permissions, password: 'password-1' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -42,18 +42,19 @@ test('reversals need the same permission as the entry', async () => {
   assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { qty: '0.1', reason: 'x' })), ['admin', 'manager', 'user']);
 });
 
-test('whoever adds products can add to the lists; editing, paying, suppliers and alerts need their own tick', async () => {
+test('whoever adds expenses can see and add to the lists; editing them and alerts need their own tick; only the admin pays', async () => {
   const cat = meta.categories.find((c: any) => c.stocked).id;
   assert.deepEqual(await who((c) => c.post('/categories', { name: 'X' })), ['admin', 'manager', 'purchaser']);
   assert.deepEqual(await who((c) => c.post('/materials', { name: 'Y', category_id: cat, unit: 'box' })), ['admin', 'manager', 'purchaser']);
   assert.deepEqual(await who((c) => c.post('/suppliers', { name: 'Z' })), ['admin', 'manager', 'purchaser']);
   assert.deepEqual(await who((c) => c.post('/reasons', { name: 'W' })), ['admin', 'manager', 'user']);
   assert.deepEqual(await who((c) => c.put(`/categories/${cat}`, { name: 'Medicines' })), ['accounts', 'admin']);
-  assert.deepEqual(await who((c) => c.del('/suppliers/999')), ['admin']);
+  assert.deepEqual(await who((c) => c.del('/suppliers/999')), ['accounts', 'admin']);
   const bill = (await as.viewer.get('/bills')).body.items[0].id;
-  assert.deepEqual(await who((c) => c.post(`/bills/${bill}/paid`, { paidOn: '1999-01-01' })), ['accounts', 'admin']);
-  assert.deepEqual(await who((c) => c.del(`/bills/${bill}/paid`)), ['accounts', 'admin']);
-  for (const p of ['/suppliers', '/alerts', '/alerts/count', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
+  assert.deepEqual(await who((c) => c.post(`/bills/${bill}/paid`, { paidOn: '1999-01-01' })), ['admin']);
+  assert.deepEqual(await who((c) => c.del(`/bills/${bill}/paid`)), ['admin']);
+  assert.deepEqual(await who((c) => c.get('/suppliers')), ['accounts', 'admin', 'manager', 'purchaser']);
+  for (const p of ['/alerts', '/alerts/count', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
 });
 
 test('users, audit log and exports are restricted; reading is not', async () => {
@@ -96,16 +97,35 @@ test('CSV exports quote cells and defuse formulas', async () => {
 });
 
 test('bad input is a clear 400', async () => {
-  const other = meta.categories.find((c: any) => !c.stocked).id;
-  const send = ({ date = meta.today, type = 'purchase', ...l }: any) => as.admin.send('/entries', { type, date, lines: [{ categoryId: other, item: 'Rent', amount: '5', ...l }] });
+  const other = (await as.admin.post('/materials', { name: 'Rent', category_id: meta.categories.find((c: any) => !c.stocked).id })).body.id;
+  const send = ({ date = meta.today, type = 'purchase', ...l }: any) => as.admin.send('/entries', { type, date, lines: [{ materialId: other, amount: '5', ...l }] });
   assert.equal((await send({})).status, 201);
-  for (const b of [{ amount: '-5' }, { amount: '1.234' }, { amount: '0' }, { date: '2026-02-30' }, { date: '2999-01-01' }, { type: 'expense' }, { type: 'payment' }, { categoryId: 999 }, { categoryId: null }, { item: ' ' }]) {
+  for (const b of [{ amount: '-5' }, { amount: '1.234' }, { amount: '0' }, { date: '2026-02-30' }, { date: '2999-01-01' }, { type: 'expense' }, { type: 'payment' }, { materialId: 999 }, { materialId: null }]) {
     const r = await send(b);
     assert.equal(r.status, 400, JSON.stringify(b));
     assert.ok(r.body.error);
   }
   assert.equal((await as.admin.post('/suppliers', { name: 'paracetamol' })).status, 201);
   assert.equal((await as.admin.post('/suppliers', { name: 'PARACETAMOL' })).status, 409);
+});
+
+test('the ticks decide the role, and all of them make an admin', async () => {
+  const users = async () => Object.fromEntries((await as.admin.get('/users')).body.map((u: any) => [u.username, u]));
+  const roles = Object.fromEntries(Object.entries(await users()).map(([k, u]: any) => [k, u.role]));
+  assert.deepEqual(roles, { admin: 'Admin', purchaser: 'Purchaser', user: 'Staff', manager: 'Storekeeper', accounts: 'Manager', viewer: 'Read only' });
+  const path = `/users/${(await users()).manager.id}`;
+  const all = ['purchase', 'use', 'lists', 'alerts', 'export'];
+  await as.admin.patch(path, { permissions: all.slice(0, 4) });
+  assert.deepEqual([(await as.manager.get('/auth/me')).body.user.role, (await as.manager.get('/users')).status], ['Manager', 403]);
+  await as.admin.patch(path, { permissions: all });
+  assert.deepEqual([(await as.manager.get('/auth/me')).body.user.role, (await as.manager.get('/users')).status], ['Admin', 200]);
+  assert.equal((await as.admin.patch(path, { permissions: ['admin'] })).status, 400);
+  await as.admin.patch(path, { permissions: ['purchase', 'use'] });
+});
+
+test('only the admin names the hospital, and everyone sees it', async () => {
+  assert.deepEqual(await who((c) => c.put('/auth/hospital', { name: 'ABC Hospital' })), ['admin']);
+  assert.equal((await as.viewer.get('/auth/me')).body.hospital, 'ABC Hospital');
 });
 
 test('disabling a user signs them out at once; admins cannot lock themselves out; ticks apply at once', async () => {

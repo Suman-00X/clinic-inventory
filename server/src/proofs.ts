@@ -71,7 +71,7 @@ proofsRouter.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
 
 proofsRouter.post('/', (req, _res, next) => {
-  if (!(['purchase', 'use', 'pay'] as const).some((p) => can(req.user, p))) throw new HttpError(403, "You don't have permission for this");
+  if (!(['purchase', 'use'] as const).some((p) => can(req.user, p))) throw new HttpError(403, "You don't have permission for this");
   next();
 }, upload.single('file'), async (req, res) => {
   const type = req.file && sniff(req.file.buffer);

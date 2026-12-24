@@ -7,9 +7,11 @@ import { config } from './config.ts';
 import { many, one, pool, tx } from './db.ts';
 import { HttpError, audit, zId, zName } from './lib.ts';
 
-/** What can be ticked for a user. Everyone signed in can read; 'admin' includes everything. */
-export const PERMISSIONS = ['admin', 'purchase', 'use', 'pay', 'view', 'edit', 'delete', 'alerts', 'export'] as const;
+/** The boxes that can be ticked for a user. Everyone signed in can read; all of them together make an admin. */
+export const PERMISSIONS = ['purchase', 'use', 'lists', 'alerts', 'export'] as const;
 export type Permission = (typeof PERMISSIONS)[number];
+/** What follows from the ticks: 'admin' (users, audit log, paying bills), and 'view' of the product and supplier lists. */
+export type Access = Permission | 'admin' | 'view';
 export type User = { id: number; username: string; name: string; permissions: Permission[] };
 
 declare global {
@@ -20,12 +22,19 @@ declare global {
   }
 }
 
-export const can = ({ permissions: has }: User, p: Permission) =>
-  has.includes('admin') || has.includes(p) || (p === 'view' && (has.includes('edit') || has.includes('delete'))); // editing needs seeing
-export function requireCan(user: User, p: Permission) {
+const isAdmin = (has: readonly string[]) => PERMISSIONS.every((p) => has.includes(p));
+export const can = ({ permissions: has }: Pick<User, 'permissions'>, p: Access) =>
+  p === 'admin' ? isAdmin(has) : p === 'view' ? has.includes('purchase') || has.includes('lists') : has.includes(p);
+/** The name for a combination of ticks. */
+export const roleOf = (has: readonly string[]) =>
+  isAdmin(has) ? 'Admin'
+  : has.some((p) => ['lists', 'alerts', 'export'].includes(p)) ? 'Manager'
+  : has.includes('purchase') ? (has.includes('use') ? 'Storekeeper' : 'Purchaser')
+  : has.includes('use') ? 'Staff' : 'Read only';
+export function requireCan(user: User, p: Access) {
   if (!can(user, p)) throw new HttpError(403, "You don't have permission for this");
 }
-export const allow = (p: Permission): RequestHandler => (req, _res, next) => {
+export const allow = (p: Access): RequestHandler => (req, _res, next) => {
   requireCan(req.user, p);
   next();
 };
@@ -55,9 +64,10 @@ const zPassword = z
   .string()
   .min(8, 'Use a password of at least 8 characters')
   .refine((s) => Buffer.byteLength(s) <= 72, 'That password is too long');
-const session = (user: User) => ({
-  user,
-  can: Object.fromEntries(PERMISSIONS.map((p) => [p, can(user, p)])),
+const session = async (user: User) => ({
+  hospital: (await one(pool, 'SELECT hospital_name FROM settings', []))!.hospital_name as string,
+  user: { ...user, role: roleOf(user.permissions) },
+  can: Object.fromEntries(([...PERMISSIONS, 'admin', 'view'] as const).map((p) => [p, can(user, p)])),
 });
 
 /* ---- sign in / out ---- */
@@ -84,7 +94,7 @@ authRouter.post('/login', loginLimit, async (req, res) => {
   await pool.query(`INSERT INTO sessions VALUES ($1, $2, now() + $3 * interval '1 day')`, [hashToken(token), row.id, SESSION_DAYS]);
   await audit(pool, row.id, 'login');
   res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400_000 });
-  res.json(session({ id: row.id, username: row.username, name: row.name, permissions: row.permissions }));
+  res.json(await session({ id: row.id, username: row.username, name: row.name, permissions: row.permissions }));
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -93,7 +103,7 @@ authRouter.post('/logout', async (req, res) => {
   res.clearCookie(COOKIE, cookieOptions).json({ ok: true });
 });
 
-authRouter.get('/me', requireAuth, (req, res) => void res.json(session(req.user)));
+authRouter.get('/me', requireAuth, async (req, res) => void res.json(await session(req.user)));
 
 authRouter.post('/password', requireAuth, async (req, res) => {
   const body = z.object({ current: z.string(), password: zPassword }).parse(req.body);
@@ -108,14 +118,25 @@ authRouter.post('/password', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---- settings (admin) ---- */
+authRouter.put('/hospital', requireAuth, allow('admin'), async (req, res) => {
+  const { name } = z.object({ name: z.string().trim().max(80) }).parse(req.body);
+  await tx(async (db) => {
+    await db.query('UPDATE settings SET hospital_name = $1', [name]);
+    await audit(db, req.user.id, 'settings.update', { hospital: name });
+  });
+  res.json({ ok: true });
+});
+
 /* ---- user management (admin) ---- */
 export const usersRouter = Router();
-/** Stored in a fixed order; admin already includes the rest. */
-const zPermissions = z.array(z.enum(PERMISSIONS)).transform((list) => (list.includes('admin') ? ['admin' as const] : PERMISSIONS.filter((p) => list.includes(p))));
+/** Stored in a fixed order. */
+const zPermissions = z.array(z.enum(PERMISSIONS)).transform((list) => PERMISSIONS.filter((p) => list.includes(p)));
 usersRouter.use(requireAuth, allow('admin'));
 
 usersRouter.get('/', async (_req, res) => {
-  res.json(await many(pool, 'SELECT id, username, name, permissions, active, created_at FROM users ORDER BY active DESC, name'));
+  const users = await many(pool, 'SELECT id, username, name, permissions, active, created_at FROM users ORDER BY active DESC, name');
+  res.json(users.map((u) => ({ ...u, role: roleOf(u.permissions) })));
 });
 
 usersRouter.post('/', async (req, res) => {
@@ -144,8 +165,8 @@ usersRouter.patch('/:id', async (req, res) => {
     .object({ name: zName(80), permissions: zPermissions, active: z.boolean(), password: zPassword })
     .partial()
     .parse(req.body);
-  if (id === req.user.id && (body.active === false || (body.permissions && !body.permissions.includes('admin'))))
-    throw new HttpError(400, "You can't disable yourself or remove your own admin permission");
+  if (id === req.user.id && (body.active === false || (body.permissions && !isAdmin(body.permissions))))
+    throw new HttpError(400, "You can't disable yourself or remove your own ticks, because the app always needs an admin");
   const hash = body.password ? await bcrypt.hash(body.password, 12) : null;
   await tx(async (db) => {
     const row = await one(
@@ -166,8 +187,8 @@ export async function ensureAdmin() {
   if (await one(pool, 'SELECT 1 FROM users LIMIT 1')) return;
   const { username, password, name } = config.admin;
   if (password.length < 8) throw new Error('Set ADMIN_PASSWORD (at least 8 characters) in server/.env to create the first admin');
-  await pool.query(`INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, '{admin}', $3) ON CONFLICT DO NOTHING`, [
-    username, name, await bcrypt.hash(password, 12),
+  await pool.query(`INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, $4, $3) ON CONFLICT DO NOTHING`, [
+    username, name, await bcrypt.hash(password, 12), [...PERMISSIONS],
   ]);
   console.log(`Created the first admin: ${username}`);
 }

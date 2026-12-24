@@ -3,23 +3,23 @@ import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool, tx } from './db.ts';
 import { config } from './config.ts';
-import { HttpError, audit, parseRange, today, type DateRange, zId, zName, zQty, zText } from './lib.ts';
+import { HttpError, audit, facets, parseRange, today, type DateRange, like, zId, zName, zQty, zText } from './lib.ts';
 
 export const mastersRouter = Router();
 mastersRouter.use(requireAuth);
 
 /** Everything the dropdowns need. */
 mastersRouter.get('/meta', async (_req, res) => {
-  const [categories, materials, suppliers, parties, reasons, prices] = await Promise.all([
+  const [categories, materials, suppliers, reasons, people, prices] = await Promise.all([
     many(pool, 'SELECT * FROM categories ORDER BY stocked DESC, name'),
     many(pool, 'SELECT * FROM materials ORDER BY name'),
     many(pool, 'SELECT * FROM suppliers ORDER BY name'),
-    many(pool, `SELECT party FROM entries WHERE type = 'use' AND party IS NOT NULL GROUP BY party ORDER BY max(id) DESC LIMIT 100`),
     many(pool, 'SELECT * FROM use_reasons ORDER BY id'),
+    many(pool, 'SELECT id, name FROM users ORDER BY active DESC, name'),
     many(pool, 'SELECT DISTINCT ON (material_id) material_id, price, day FROM price_history ORDER BY material_id, day DESC, serial DESC'),
   ]);
   const last = new Map(prices.map((p) => [p.material_id, p]));
-  res.json({ today: today(), categories, reasons, materials: materials.map((m) => ({ ...m, last_price: last.get(m.id)?.price ?? null, last_bought: last.get(m.id)?.day ?? null })), suppliers, parties: parties.map((p) => p.party) });
+  res.json({ today: today(), categories, reasons, people, materials: materials.map((m) => ({ ...m, last_price: last.get(m.id)?.price ?? null, last_bought: last.get(m.id)?.day ?? null })), suppliers });
 });
 
 /* ---- stock ---- */
@@ -35,7 +35,7 @@ export const stockList = (range: DateRange = {}) =>
             coalesce(sum(${LOT_VALUE}), 0) AS value,
             min(l.expiry) FILTER (WHERE l.on_hand > 0) AS next_expiry,
             coalesce(max(v.moved_in), 0) AS moved_in, coalesce(max(v.moved_out), 0) AS moved_out
-       FROM materials m JOIN categories c ON c.id = m.category_id
+       FROM materials m JOIN categories c ON c.id = m.category_id AND c.stocked
        LEFT JOIN (SELECT material_id, sum(qty) FILTER (WHERE type IN ('opening', 'purchase', 'count_in')) AS moved_in,
                          sum(qty) FILTER (WHERE type = 'use') AS moved_out
                     FROM ledger WHERE day BETWEEN $2 AND $3 GROUP BY material_id) v ON v.material_id = m.id
@@ -77,31 +77,29 @@ mastersRouter.get('/products/:id', async (req, res) => {
   res.json({ product, history });
 });
 
-/* ---- suppliers, with what was bought, paid and is still due ---- */
-/** Dates limit purchased and paid; due is always the full balance today. */
-export const supplierDues = (range: DateRange = {}) =>
+/* ---- suppliers, with what was bought from them ---- */
+export const supplierList = (range: DateRange = {}) =>
   many(
     pool,
-    `SELECT s.*, coalesce(l.purchased, 0) AS purchased, coalesce(b.paid, 0) AS paid, coalesce(b.due, 0) AS due
+    `SELECT s.*, coalesce(l.purchased, 0) AS purchased, coalesce(l.bills, 0) AS bills, l.last_on
        FROM suppliers s
-       LEFT JOIN (SELECT supplier_id, sum(amount) AS purchased FROM ledger WHERE type = 'purchase' AND day BETWEEN $1 AND $2 GROUP BY 1) l ON l.supplier_id = s.id
-       LEFT JOIN (SELECT supplier_id, sum(due) AS due, sum(paid_amount) FILTER (WHERE paid_on BETWEEN $1 AND $2) AS paid FROM bill_totals GROUP BY 1) b ON b.supplier_id = s.id
-      ORDER BY due DESC, s.name`,
+       LEFT JOIN (SELECT l.supplier_id, sum(l.amount) AS purchased, count(DISTINCT e.bill_id) AS bills, max(e.entry_date) AS last_on
+                    FROM ledger l JOIN entries e ON e.id = l.entry_id WHERE l.type = 'purchase' AND l.day BETWEEN $1 AND $2 GROUP BY 1) l ON l.supplier_id = s.id
+      ORDER BY s.name`,
     [range.from ?? '-infinity', range.to ?? 'infinity'],
   );
-mastersRouter.get('/suppliers', allow('view'), async (req, res) => void res.json(await supplierDues(parseRange(req.query))));
+mastersRouter.get('/suppliers', allow('view'), async (req, res) => void res.json(await supplierList(parseRange(req.query))));
 
 /* ---- create / edit ---- */
 const zCategory = z.object({
   name: zName(),
   stocked: z.boolean().default(true),
-  proof_required: z.boolean().default(false),
   active: z.boolean().default(true),
 });
 const zMaterial = z.object({
   name: zName(),
   category_id: zId,
-  unit: zName(20),
+  unit: zText(20), // needed only for what is kept in the inventory
   min_stock: zQty.default(0),
   track_expiry: z.boolean().default(false),
   active: z.boolean().default(true),
@@ -116,7 +114,7 @@ const zSupplier = z.object({
 
 const zReason = z.object({ name: zName(60), allow_expired: z.boolean().default(true), active: z.boolean().default(true) });
 
-/** Anyone who makes the entries can add to the lists; changing what is there needs its own permission. */
+/** Anyone who makes the entries can add to the lists; changing or deleting what is there needs 'lists'. */
 function crud(table: 'categories' | 'materials' | 'suppliers' | 'use_reasons', path: string, schema: z.ZodObject, create: 'purchase' | 'use') {
   const write = async (userId: number, id: number | null, input: unknown) => {
     const current = id ? await one(pool, `SELECT * FROM ${table} WHERE id = $1`, [id]) : undefined;
@@ -128,8 +126,13 @@ function crud(table: 'categories' | 'materials' | 'suppliers' | 'use_reasons', p
     const vals = cols.map((c) => body[c]);
     return tx(async (db) => {
       if (table === 'materials') {
-        const cat = await one(db, `SELECT 1 FROM categories WHERE id = $1 AND stocked`, [body.category_id]);
+        const cat = await one(db, 'SELECT stocked FROM categories WHERE id = $1', [body.category_id]);
         if (!cat) throw new HttpError(400, 'Choose a category');
+        if (cat.stocked && !body.unit) throw new HttpError(400, 'Enter the unit, such as strip or box');
+        if (!cat.stocked) Object.assign(body, { unit: null, min_stock: 0, track_expiry: false });
+        const old = current && (await one(db, 'SELECT stocked FROM categories WHERE id = $1', [current.category_id]));
+        if (old && old.stocked !== cat.stocked) throw new HttpError(400, "A product can't move between the inventory and other expenses");
+        vals.splice(0, vals.length, ...cols.map((c) => body[c]));
       }
       const row = id
         ? await one(db, `UPDATE ${table} SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`, [id, ...vals])
@@ -140,10 +143,10 @@ function crud(table: 'categories' | 'materials' | 'suppliers' | 'use_reasons', p
     });
   };
   mastersRouter.post(`/${path}`, allow(create), async (req, res) => void res.status(201).json(await write(req.user.id, null, req.body)));
-  mastersRouter.put(`/${path}/:id`, allow('edit'), async (req, res) =>
+  mastersRouter.put(`/${path}/:id`, allow('lists'), async (req, res) =>
     void res.json(await write(req.user.id, zId.parse(req.params.id), req.body)));
   // The database refuses if anything refers to it, so only unused ones can go.
-  mastersRouter.delete(`/${path}/:id`, allow('delete'), async (req, res) => {
+  mastersRouter.delete(`/${path}/:id`, allow('lists'), async (req, res) => {
     await tx(async (db) => {
       const row = await one(db, `DELETE FROM ${table} WHERE id = $1 RETURNING *`, [zId.parse(req.params.id)]);
       if (!row) throw new HttpError(404, 'Not found');
@@ -159,16 +162,19 @@ crud('use_reasons', 'reasons', zReason, 'use');
 
 mastersRouter.get('/audit', allow('admin'), async (req, res) => {
   const { from, to } = parseRange(req.query);
-  const before = req.query.before ? zId.parse(req.query.before) : null;
-  res.json(
-    await many(
+  const f = z.object({ before: zId.optional(), user: zId.optional(), action: z.string().max(60).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
+  const base = `($1::date IS NULL OR a.created_at >= $1::date::timestamp AT TIME ZONE $3) AND ($2::date IS NULL OR a.created_at < ($2::date + 1)::timestamp AT TIME ZONE $3)
+    AND ($4::text IS NULL OR a.detail::text ILIKE $4)`;
+  const params = [from ?? null, to ?? null, config.timezone, f.q ? like(f.q) : null];
+  const [rows, combos] = await Promise.all([
+    many(
       pool,
       `SELECT a.id, a.action, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE ($1::bigint IS NULL OR a.id < $1)
-          AND ($2::date IS NULL OR a.created_at >= $2::date::timestamp AT TIME ZONE $4)
-          AND ($3::date IS NULL OR a.created_at < ($3::date + 1)::timestamp AT TIME ZONE $4)
-        ORDER BY a.id DESC LIMIT 50`,
-      [before, from ?? null, to ?? null, config.timezone],
+        WHERE ${base} AND ($5::bigint IS NULL OR a.id < $5) AND ($6::bigint IS NULL OR a.user_id = $6) AND ($7::text IS NULL OR a.action = $7)
+        ORDER BY a.id DESC LIMIT 51`,
+      [...params, f.before ?? null, f.user ?? null, f.action ?? null],
     ),
-  );
+    many(pool, `SELECT DISTINCT a.user_id, a.action FROM audit_log a WHERE ${base}`, params),
+  ]);
+  res.json({ items: rows.slice(0, 50), more: rows.length > 50, facets: facets(combos, { user: (r) => [r.user_id], action: (r) => [r.action] }, f) });
 });

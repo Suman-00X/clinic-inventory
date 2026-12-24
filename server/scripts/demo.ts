@@ -29,7 +29,7 @@ const ok = async (p: ReturnType<typeof c.post>) => {
 };
 
 for (const [username, name, permissions] of [
-  ['purchaser', 'Purchaser', ['purchase']], ['user', 'Store user', ['use']], ['manager', 'Manager', ['purchase', 'use']], ['viewer', 'Read-only user', []],
+  ['purchaser', 'Priya', ['purchase']], ['staff', 'Arun', ['use']], ['store', 'Meena', ['purchase', 'use']], ['manager', 'Kavya', ['purchase', 'use', 'alerts', 'export']], ['viewer', 'Ravi', []],
 ] as const) await ok(c.post('/users', { username, name, permissions, password: 'demo-pass' }));
 
 const meta = await ok(c.get('/meta'));
@@ -51,6 +51,10 @@ const ids: number[] = [];
 for (const [name, category, unit, min, track] of items)
   ids.push((await ok(c.post('/materials', { name, category_id: cat(category), unit, min_stock: String(min), track_expiry: track }))).id);
 
+const costs = new Map<string, number>();
+for (const [category, name] of [['Rent', 'Clinic rent'], ['Rent', 'Electricity bill'], ['Rent', 'Internet bill'], ['Other expenses', 'Waste collection'], ['Repairs', 'Equipment repair']])
+  costs.set(name, (await ok(c.post('/materials', { name, category_id: cat(category) }))).id);
+
 const wobble = (i: number, m: number) => 0.8 + (((i * 7 + m * 13) % 10) / 10) * 0.4;
 const photo = await c.upload(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
 for (let m = 14; m >= 0; m--) {
@@ -63,16 +67,18 @@ for (let m = 14; m >= 0; m--) {
       const expiry = day(start - (m === 1 && i % 3 === 0 ? 85 : 400 + i * 20));
       return [{ materialId: ids[i], qty: String(qty), amount: String(amount), batchNo: `B${14 - m}${i}7`, expiry: it[4] ? expiry : null }];
     });
-    await ok(c.send('/entries', { type: 'purchase', date: day(start), supplierId: suppliers[s], reference: `INV-${1000 + (14 - m) * 3 + s}`, proofId: photo.body.id, lines }));
+    await ok(c.send('/entries', { type: 'purchase', date: day(start), supplierId: suppliers[s], proofId: photo.body.id, lines }));
   }
   for (const [i, it] of items.entries())
-    for (const [k, party] of ['OPD', 'Ward', 'Lab'].entries())
-      await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: day(Math.max(start - 2 - k * 2, 0)), materialId: ids[i], qty: String(Math.max(1, Math.floor((it[6] * 0.77 * wobble(i, m)) / 3))), party }));
-  for (const [name, item, amount] of [['Rent', 'Clinic rent', 25000], ['Rent', 'Electricity bill', 5200 + ((m * 731) % 2400)], ['Other expenses', 'Waste collection', 3500], ['Rent', 'Internet plan', 1499]] as const)
-    await ok(c.send('/entries', { type: 'purchase', date: day(start), lines: [{ categoryId: cat(name), item, amount: String(amount) }] }));
+    for (const k of [0, 1, 2])
+      await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: day(Math.max(start - 2 - k * 2, 0)), materialId: ids[i], qty: String(Math.max(1, Math.floor((it[6] * 0.77 * wobble(i, m)) / 3))) }));
+  for (const [name, amount] of [['Clinic rent', 25000], ['Electricity bill', 5200 + ((m * 731) % 2400)], ['Waste collection', 3500], ['Internet bill', 1499]] as const)
+    await ok(c.send('/entries', { type: 'purchase', date: day(start), lines: [{ materialId: costs.get(name), amount: String(amount) }] }));
 }
 const newest = (await ok(c.get(`/entries?type=purchase&material=${ids[4]}`))).items[0].id;
 await ok(c.send(`/entries/${newest}/adjustments`, { qty: '2', amount: '840', reason: 'Returned 2 damaged boxes' }));
+const power = (await ok(c.get(`/entries?material=${costs.get('Electricity bill')}`))).items[0].id;
+await ok(c.send(`/entries/${power}/adjustments`, { kind: 'correction', amount: '320', reason: 'Late fee missed' }));
 await ok(c.send('/entries', { type: 'use', reasonId: reason('Wastage'), date: meta.today, materialId: ids[1], qty: '3', note: 'Strips damaged by water' }));
 // Everything but the newest month is paid.
 for (let more = true; more; ) {
@@ -83,7 +89,7 @@ for (let more = true; more; ) {
 // Leave two items low.
 for (const i of [7, 9]) {
   const s = (await ok(c.get('/stock'))).find((x: any) => x.id === ids[i]);
-  await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: meta.today, materialId: ids[i], qty: String(s.on_hand - s.expired - 2), party: 'OPD' }));
+  await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: meta.today, materialId: ids[i], qty: String(s.on_hand - s.expired - 2) }));
 }
-console.log('Demo data ready. Sign in as admin / demo-admin, or as purchaser, user, manager or viewer / demo-pass.');
+console.log('Demo data ready. Sign in as admin / demo-admin, or as purchaser, staff, store, manager or viewer / demo-pass.');
 process.exit(0);

@@ -16,6 +16,18 @@ export const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export const rupees = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0 })}`;
 
+/**
+ * What each filter can still offer: the values found in rows that match all the *other* chosen filters.
+ * `dims` gives a row's values for each filter; `chosen` is what is selected now.
+ */
+export function facets<K extends string>(rows: Record<string, any>[], dims: Record<K, (r: Record<string, any>) => unknown[]>, chosen: Record<string, unknown>) {
+  const keys = Object.keys(dims) as K[];
+  const values = rows.map((r) => Object.fromEntries(keys.map((k) => [k, dims[k](r).filter((v) => v !== null && v !== undefined).map(String)])) as Record<K, string[]>);
+  const picked = keys.filter((k) => chosen[k] !== undefined);
+  const fits = (r: Record<K, string[]>, k: K) => r[k].includes(String(chosen[k]));
+  return Object.fromEntries(keys.map((k) => [k, [...new Set(values.filter((r) => picked.every((p) => p === k || fits(r, p))).flatMap((r) => r[k]))]])) as Record<K, string[]>;
+}
+
 /* ---- request fields ---- */
 const isDate = (s: string) => {
   const d = new Date(`${s}T00:00:00Z`);
@@ -43,6 +55,8 @@ export const zQty = z
   .transform(Number);
 export const zText = (max: number) =>
   z.string().trim().max(max).nullish().transform((s) => s || null);
+/** A "contains" pattern in which the typed text means only itself. */
+export const like = (s: string) => `%${s.replace(/[\\%_]/g, '\\$&')}%`;
 export const zName = (max = 120) => z.string().trim().min(1, 'A name is required').max(max);
 
 export const audit = (db: Db, userId: number | null, action: string, detail: object = {}) =>

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { allow, can, requireAuth, requireCan } from './auth.ts';
 import { many, one, pool } from './db.ts';
 import { HttpError, ORDER_ERROR, inOrder, parseRange, today, zDate } from './lib.ts';
-import { stockList, supplierDues } from './masters.ts';
+import { stockList, supplierList } from './masters.ts';
 import { PERIODS, addDays, customBuckets, customRange, periodRange, previousRange, type Period } from './periods.ts';
 
 export const dashboardRouter = Router();
@@ -16,8 +16,8 @@ const EXPIRY_DAYS = 90;
 const totals = (from: string, to: string) =>
   one(
     pool,
-    `SELECT coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND material_id IS NOT NULL), 0) AS stocked,
-            coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND material_id IS NULL), 0) AS other,
+    `SELECT coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND qty IS NOT NULL), 0) AS stocked,
+            coalesce(sum(amount) FILTER (WHERE type = 'purchase' AND qty IS NULL), 0) AS other,
             count(*) FILTER (WHERE seq = 0 AND type = 'purchase') AS added, count(*) FILTER (WHERE seq = 0 AND type = 'use') AS used,
             count(*) FILTER (WHERE seq > 0) AS adjustments,
             (SELECT coalesce(sum(paid_amount), 0) FROM bills WHERE paid_on BETWEEN $1 AND $2) AS paid
@@ -51,8 +51,8 @@ dashboardRouter.get('/dashboard', async (req, res) => {
     totals(previous.from, previous.to),
     many(
       pool,
-      `SELECT b.ord, coalesce(sum(l.amount) FILTER (WHERE l.material_id IS NOT NULL), 0) AS stocked,
-              coalesce(sum(l.amount) FILTER (WHERE l.material_id IS NULL), 0) AS other
+      `SELECT b.ord, coalesce(sum(l.amount) FILTER (WHERE l.qty IS NOT NULL), 0) AS stocked,
+              coalesce(sum(l.amount) FILTER (WHERE l.qty IS NULL), 0) AS other
          FROM unnest($1::date[], $2::date[]) WITH ORDINALITY AS b(f, t, ord) LEFT JOIN ledger l ON l.type = 'purchase' AND l.day BETWEEN b.f AND b.t
         GROUP BY b.ord ORDER BY b.ord`,
       [buckets.map((b) => b.from), buckets.map((b) => b.to)],
@@ -73,16 +73,23 @@ dashboardRouter.get('/dashboard', async (req, res) => {
     ),
     stockList(),
     one(pool, 'SELECT coalesce(sum(due), 0) AS due, count(*) FILTER (WHERE due > 0) AS unpaid FROM bill_totals', []),
-    // Whoever pays sees every unpaid bill; whoever buys sees the ones they added.
-    can(req.user, 'pay') || can(req.user, 'purchase')
+    // Whoever added a bill already paid for it. The admin sees what each person is owed; others see their own bills.
+    can(req.user, 'admin')
       ? many(
           pool,
-          `SELECT b.id, b.bill_date, b.reference, b.serial, b.due, s.name AS supplier, coalesce(e.item, m.name) AS item, u.name AS by, sum(b.due) OVER () AS total, count(*) OVER () AS bills
-             FROM bill_totals b JOIN entries e ON e.serial = b.serial JOIN users u ON u.id = b.created_by LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = b.supplier_id
-            WHERE b.due > 0 AND ($1::bigint IS NULL OR b.created_by = $1) ORDER BY b.bill_date, b.serial LIMIT 3`,
-          [can(req.user, 'pay') ? null : req.user.id],
+          `SELECT u.id, u.name, sum(b.due) AS due, count(*) AS count, sum(sum(b.due)) OVER () AS total, sum(count(*)) OVER () AS bills
+             FROM bill_totals b JOIN users u ON u.id = b.created_by WHERE b.due > 0 GROUP BY u.id ORDER BY due DESC, u.name LIMIT 4`,
+          [],
         )
-      : [],
+      : can(req.user, 'purchase')
+        ? many(
+            pool,
+            `SELECT b.id, b.bill_date, b.due, coalesce(s.name, m.name) AS name, sum(b.due) OVER () AS total, count(*) OVER () AS bills
+               FROM bill_totals b JOIN entries e ON e.serial = b.serial JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = b.supplier_id
+              WHERE b.due > 0 AND b.created_by = $1 ORDER BY b.bill_date, b.serial LIMIT 3`,
+            [req.user.id],
+          )
+        : [],
     many(
       pool,
       `SELECT l.id, m.id AS material_id, m.name, m.unit, l.batch_no, l.expiry, l.on_hand FROM lots l JOIN materials m ON m.id = l.material_id
@@ -121,8 +128,8 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
   if (req.params.what === 'ledger') {
     const rows = await many(
       pool,
-      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, t.batch_no, r.name AS reason, e.item, e.party, e.reference, u.name AS by
-         FROM ledger l JOIN entries e ON e.id = l.entry_id JOIN users u ON u.id = l.created_by
+      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, t.batch_no, r.name AS reason, e.party, b.reference, u.name AS by
+         FROM ledger l JOIN entries e ON e.id = l.entry_id LEFT JOIN bills b ON b.id = e.bill_id JOIN users u ON u.id = l.created_by
          LEFT JOIN categories c ON c.id = l.category_id LEFT JOIN materials m ON m.id = l.material_id
          LEFT JOIN suppliers s ON s.id = l.supplier_id LEFT JOIN lots t ON t.id = e.lot_id
          LEFT JOIN use_reasons r ON r.id = l.reason_id
@@ -130,10 +137,10 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
       [range.from ?? '-infinity', range.to ?? 'infinity'],
     );
     out = csv(
-      ['Date', 'No.', 'Type', 'Line', 'Category', 'Product / item', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Used by / paid to', 'Bill no.', 'Note / reason', 'Proof', 'By'],
+      ['Date', 'No.', 'Type', 'Line', 'Category', 'Product', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Used by', 'Bill no.', 'Note / reason', 'Proof', 'By'],
       rows.map((r) => [
-        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? 'Added' : 'Old stock entry', r.seq === 0 ? 'Entry' : r.amount < 0 || r.qty < 0 ? 'Reversal' : 'Correction',
-        r.category, r.material ?? r.item, r.batch_no, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.party, r.reference, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
+        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? (r.qty === null ? 'Expense' : 'Added') : 'Old stock entry', r.seq === 0 ? 'Entry' : r.amount < 0 || r.qty < 0 ? 'Reversal' : 'Correction',
+        r.category, r.material, r.batch_no, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.party, r.reference, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
       ]),
     );
   } else if (req.params.what === 'stock') {
@@ -144,18 +151,18 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
   } else if (req.params.what === 'bills') {
     const rows = await many(
       pool,
-      `SELECT b.*, s.name AS supplier FROM bill_totals b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.bill_date BETWEEN $1 AND $2 ORDER BY b.bill_date, b.serial`,
+      `SELECT b.*, s.name AS supplier, u.name AS by FROM bill_totals b JOIN users u ON u.id = b.created_by LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.bill_date BETWEEN $1 AND $2 ORDER BY b.bill_date, b.serial`,
       [range.from ?? '-infinity', range.to ?? 'infinity'],
     );
     out = csv(
-      ['Bill date', 'Entry no.', 'Supplier', 'Bill no.', 'Amount (Rs)', 'Paid (Rs)', 'Due (Rs)', 'Paid on', 'Payment mode', 'Payment note', 'Payment proof'],
-      rows.map((b) => [b.bill_date, b.serial, b.supplier, b.reference, b.amount / 100, b.paid_amount / 100, b.due / 100, b.paid_on, b.paid_mode, b.paid_note, b.paid_on ? (b.paid_proof_id ? 'Yes' : 'No') : null]),
+      ['Bill date', 'Entry no.', 'Paid by', 'Supplier', 'Amount (Rs)', 'Paid back (Rs)', 'Still owed (Rs)', 'Paid back on', 'Payment mode', 'Payment note', 'Payment proof'],
+      rows.map((b) => [b.bill_date, b.serial, b.by, b.supplier, b.amount / 100, b.paid_amount / 100, b.due / 100, b.paid_on, b.paid_mode, b.paid_note, b.paid_on ? (b.paid_proof_id ? 'Yes' : 'No') : null]),
     );
   } else if (req.params.what === 'suppliers') {
     requireCan(req.user, 'view');
     out = csv(
-      ['Supplier', 'Phone', 'GSTIN', ...(dated ? ['Purchased during dates (Rs)', 'Paid during dates (Rs)', 'Due today (Rs)'] : ['Purchased (Rs)', 'Paid (Rs)', 'Due (Rs)'])],
-      (await supplierDues(range)).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.paid / 100, s.due / 100]),
+      ['Supplier', 'Phone', 'GSTIN', dated ? 'Purchased during dates (Rs)' : 'Purchased (Rs)', 'Bills', 'Last purchase'],
+      (await supplierList(range)).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.bills, s.last_on]),
     );
   } else throw new HttpError(404, 'Unknown export');
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${req.params.what}-${today()}.csv"` }).send(out);
