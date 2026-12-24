@@ -159,7 +159,7 @@ Click any product to see a chart of the price per unit and the quantity of every
 
 ## Finding and exporting
 
-- **Transactions:** the tabs are **All**, **Purchased**, **Expenses** and one for each take-out reason, such as **Used** and **Wastage**. Your dates and other filters stay when you change tab. Search by number, product, supplier or note, and filter by category, product, supplier, person, photo, corrections or date. Dates here mean the date of the transaction itself.
+- **Transactions:** the tabs are **Purchased**, **Expenses** and one for each take-out reason, such as **Used** and **Wastage**. Your dates and other filters stay when you change tab. If nothing matches in one tab, it tells you which others have a match. Search by number, product, supplier or note, and filter by category, product, supplier, person, photo, corrections or date. Dates here mean the date of the transaction itself.
 - **Filters work together.** Once you choose one, the other dropdowns show only what fits it. **Clear filters** resets them.
 - **Audit log** (admin): filter by person, action, date and words.
 - **Inventory → Stock:** what is on the shelf now. Choose the date under **Next expiry** to see each purchase still on the shelf, its expiry and where it came from.

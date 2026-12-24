@@ -63,7 +63,7 @@ function Tip({ i, count, left, title, hint = 'Click a colour to open its list', 
   return <div className="tip" style={{ left, transform: `translateX(${i >= count / 2 ? '-105%' : '5%'})` }}><b>{title}</b>{children}<span className="muted">{hint}</span></div>;
 }
 
-/** Expenses over time, as stacked bars or two lines. Each colour opens only its own transactions; the space around it opens both. */
+/** Expenses over time, as stacked bars or two lines. Each colour opens only its own transactions; the space around it opens that period. */
 export function TrendChart({ data }: { data: Bucket[] }) {
   const [box, W] = useWidth();
   const [kind, setKind] = useState<'bar' | 'line'>('bar');
@@ -123,7 +123,7 @@ export function TrendChart({ data }: { data: Bucket[] }) {
               </g>
             ))}
           </>}
-          {data.map((d, i) => area(i, `${d.label}: ${whole(d.stocked + d.other)}. Open all transactions.`, L + i * band, band, H))}
+          {data.map((d, i) => area(i, `${d.label}: ${whole(d.stocked + d.other)}. Open transactions.`, L + i * band, band, H))}
           {data.map((d, i) => (['stocked', 'other'] as const).map((k) => {
             const v = clamp(d[k]);
             if (!v) return null;

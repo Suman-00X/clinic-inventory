@@ -22,10 +22,10 @@ function Change({ now, before, label, show = whole }: { now: number; before: num
 }
 
 /** One figure: the card opens its list, the "i" explains it. */
-function Kpi({ title, value, href, info, tone, children }: { title: string; value: string; href: string; info: string; tone?: string; children: ReactNode }) {
+function Kpi({ title, value, href, info, tone, children }: { title: string; value: string; href?: string; info: string; tone?: string; children: ReactNode }) {
   return (
     <div className={`card kpi ${tone ?? ''}`}>
-      <div className="kpi-top"><Link className="cover" href={href}>{title}</Link><Info about={title}>{info}</Info></div>
+      <div className="kpi-top">{href ? <Link className="cover" href={href}>{title}</Link> : <span>{title}</span>}<Info about={title}>{info}</Info></div>
       <strong>{value}</strong>{children}
     </div>
   );
@@ -70,7 +70,7 @@ export default function Dashboard() {
 
       <LoadBox busy={loading}>
       <div className="kpis">
-        <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Products bought plus other expenses, paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
+        <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} info="Products bought plus other expenses, paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
         <Kpi title="Products bought" value={whole(t.stocked)} href={`${bought}&stocked=1`} info="Spent on products that go into the inventory."><Change now={t.stocked} before={b.stocked} label={vs} /></Kpi>
         <Kpi title="Other expenses" value={whole(t.other)} href={`${bought}&stocked=0`} info="Rent, electricity, repairs and anything else not kept in the inventory."><Change now={t.other} before={b.other} label={vs} /></Kpi>
         <Kpi title="Paid back" value={whole(t.paid)} href={`/bills?status=paid&${inDates}`} info="Paid back to the people who bought things, by payment date."><Change now={t.paid} before={b.paid} label={vs} /></Kpi>

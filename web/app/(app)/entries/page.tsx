@@ -15,7 +15,7 @@ import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
-import { cash, day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
+import { cash, day, isPriced, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
 import { useTable, type Cols } from '@/lib/table';
@@ -26,9 +26,12 @@ export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
 }
 
-const ALL: Cols = { date: 'Date', price: 'Price' };
+const SPENT: Cols = { date: 'Date', price: 'Price' };
 const BOUGHT: Cols = { date: 'Date', qty: 'Quantity', price: 'Price' };
 const USED: Cols = { date: 'Date', qty: 'Quantity' };
+
+/** The address of a tab. */
+const paramsOf = (tab: string) => ({ type: tab.startsWith('r') ? 'use' : 'purchase', stocked: tab.startsWith('s') ? tab.slice(1) : '', reason: tab.startsWith('r') ? tab.slice(1) : '' });
 
 function Entries() {
   const { can } = useSession();
@@ -48,16 +51,20 @@ function Entries() {
   useEffect(() => setQ(params.get('q') ?? ''), [params.get('q')]);
 
   const v = (k: string) => params.get(k) ?? '';
-  // The open tab: s1 = purchased, s0 = expenses, r3 = taken out for reason 3, nothing = all.
-  const tab = v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : '';
+  // The open tab: s1 = purchased, s0 = expenses, r3 = taken out for reason 3. A link with filters but no tab opens the first one with a match.
+  const tab = v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : filter ? '' : 's1';
   const out = tab.startsWith('r');
-  const t = useTable('entries', !tab ? ALL : out ? USED : tab === 's1' ? BOUGHT : ALL, '-date', filter);
+  const t = useTable('entries', out ? USED : tab === 's1' ? BOUGHT : SPENT, '-date', filter);
   async function load() {
     const id = ++run.current;
     setLoading(true);
     try {
-      const d = await api(`/entries?${filter}&${t.query}`);
+      const d = await api(`/entries?${filter || 'type=purchase&stocked=1'}&${t.query}`);
       if (id !== run.current) return;
+      if (!tab) {
+        const order = ['s1', 's0', ...meta.reasons.map((x: any) => `r${x.id}`)].filter((k) => !v('type') || k.startsWith('r') === (v('type') === 'use'));
+        return setAll(paramsOf(order.find((k) => d.facets.kind.includes(k)) ?? order[0]));
+      }
       setList({ tab, rows: d.items });
       setFacets(d.facets);
       setTotal(d.total);
@@ -68,12 +75,12 @@ function Entries() {
       if (id === run.current) setLoading(false);
     }
   }
-  useEffect(() => { void load(); }, [filter, t.query]);
+  useEffect(() => { if (tab || meta) void load(); }, [filter, t.query, !tab && Boolean(meta)]);
 
   const set = (k: string, v: string) => setAll({ [k]: v });
   const setAll = (values: Record<string, string>) => {
     const p = new URLSearchParams(window.location.search);
-    for (const [k, v] of Object.entries(values)) if (v) p.set(k, v); else p.delete(k);
+    for (const [k, v] of Object.entries({ ...(tab && paramsOf(tab)), ...values })) if (v) p.set(k, v); else p.delete(k);
     router.replace(`/entries?${p}`, { scroll: false });
   };
   useEffect(() => {
@@ -84,19 +91,20 @@ function Entries() {
 
   /** Opens a tab, keeping the filters that also apply there. */
   const openTab = (to: string) => {
-    const goods = to ? to !== 's0' : null;
-    const fits = (id: string) => goods === null || meta?.categories.find((c: any) => String(c.id) === id)?.stocked === goods;
+    const goods = to !== 's0';
+    const fits = (id: string) => meta?.categories.find((c: any) => String(c.id) === id)?.stocked === goods;
     const product = meta?.materials.find((m: any) => String(m.id) === v('material'));
     setAll({
-      type: to ? (to.startsWith('r') ? 'use' : 'purchase') : '', stocked: to.startsWith('s') ? to.slice(1) : '', reason: to.startsWith('r') ? to.slice(1) : '',
+      ...paramsOf(to),
       category: fits(v('category')) ? v('category') : '', material: product && fits(String(product.category_id)) ? v('material') : '', supplier: to.startsWith('r') ? '' : v('supplier'),
     });
   };
-  const tabs = [['', 'All'], ['s1', 'Purchased'], ['s0', 'Expenses'], ...(meta?.reasons ?? []).filter((r: any) => r.active || `r${r.id}` === tab || facets?.kind.includes(`r${r.id}`)).map((r: any) => [`r${r.id}`, r.name])];
-  const goods = tab ? tab !== 's0' : null;
+  const tabs = [['s1', 'Purchased'], ['s0', 'Expenses'], ...(meta?.reasons ?? []).filter((r: any) => r.active || `r${r.id}` === tab || facets?.kind.includes(`r${r.id}`)).map((r: any) => [`r${r.id}`, r.name])];
   // Each dropdown lists only what matches the others.
-  const pick = (k: string, label: string, empty: string, options: any[]) => <Select label={label} empty={empty} value={v(k)} onChange={(x) => set(k, x)} options={within(options, facets?.[k === 'type' ? 'kind' : k], v(k))} />;
-  const rows = list?.tab === tab ? list.rows : null;
+  const pick = (k: string, label: string, empty: string, options: any[]) => <Select label={label} empty={empty} value={v(k)} onChange={(x) => set(k, x)} options={within(options, facets?.[k], v(k))} />;
+  // Other tabs that have what these filters ask for.
+  const found = tabs.filter(([k]) => k !== tab && facets?.kind.includes(k));
+  const rows = tab && list?.tab === tab ? list.rows : null;
   // On a small phone the open tab can be outside the row, so bring it into view.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => { bar.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab, tabs.length]);
@@ -109,25 +117,24 @@ function Entries() {
       <div className="head tabs-row"><div className="tabs" ref={bar} role="group" aria-label="Type of transaction">{tabs.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => openTab(k)}>{l}</button>)}</div></div>
       <Filters>
         <input type="search" placeholder="Search #, product, supplier, note" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        {!tab && pick('type', 'Type', 'All types', [{ value: 'purchase', label: 'All money spent' }, { value: 'use', label: 'All taken out' }])}
-        {pick('category', 'Category', 'All categories', categoryOptions(meta?.categories.filter((c: any) => goods === null || c.stocked === goods)))}
+        {pick('category', 'Category', 'All categories', categoryOptions(meta?.categories.filter((c: any) => c.stocked === (tab !== 's0'))))}
         {pick('material', tab === 's0' ? 'Expense' : 'Product', tab === 's0' ? 'All expenses' : 'All products', toOptions(meta?.materials))}
         {!out && pick('supplier', 'Supplier', 'All suppliers', toOptions(meta?.suppliers))}
         {pick('by', 'Entered by', 'Everyone', toOptions(meta?.people))}
         {pick('proof', 'Photo', 'Any photo', [{ value: '1', label: 'Photo attached' }, { value: '0', label: 'No photo' }])}
         {pick('adjusted', 'Corrections', 'Any status', [{ value: '1', label: 'Corrected only' }])}
         <DateFilter key={cleared} value={{ from: v('from'), to: v('to') }} onChange={(d: Dates) => setAll(d)} />
-        <ClearFilters count={KEYS.filter((k) => v(k) && !['from', 'to', 'type', 'stocked', 'reason'].includes(k)).length + Number(Boolean(v('type') && !tab)) + Number(Boolean(v('from') || v('to')))} onClear={() => { setQ(''); setCleared(cleared + 1); setAll({ ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...(tab && { type: v('type'), stocked: v('stocked'), reason: v('reason') }) }); }} />
+        <ClearFilters count={KEYS.filter((k) => v(k) && !['from', 'to', 'type', 'stocked', 'reason'].includes(k)).length + Number(Boolean(v('from') || v('to')))} onClear={() => { setQ(''); setCleared(cleared + 1); setAll({ ...Object.fromEntries(KEYS.map((k) => [k, ''])), ...paramsOf(tab) }); }} />
       </Filters>
       <Alert>{error}</Alert>
       <LoadBox busy={loading && Boolean(rows)}><div className="card table-wrap">
-        {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match.' : 'No transactions yet.'}</p> : (
+        {!rows ? <Loading rows /> : !rows.length ? <p className="muted">Nothing here.{found.length > 0 && <> Found in {found.map(([k, l], i) => <Fragment key={k}>{i > 0 && ', '}<button className="link" onClick={() => openTab(k)}>{l}</button></Fragment>)}.</>}</p> : (
           <><SortBar t={t} /><table>
-            <thead><tr><th className="hide-s">No.</th><Th t={t} k="date" className="hide-s" /><th className="lead">{tab === 's0' ? 'Expense' : 'Product'}</th>{!tab && <th className="hide-s">Type</th>}{tab === 's1' && <th className="hide-m">Supplier</th>}{tab === 's0' && <th className="hide-s">Category</th>}<th className="hide-m">Added by</th>{tab !== 's0' && (tab ? <Th t={t} k="qty" className={`q ${out ? '' : 'hide-s'}`} /> : <th className="q hide-s">Quantity</th>)}{!out && <Th t={t} k="price" className="r" />}<th><span className="sr">Correct</span></th></tr></thead>
+            <thead><tr><th className="hide-s">No.</th><Th t={t} k="date" className="hide-s" /><th className="lead">{tab === 's0' ? 'Expense' : 'Product'}</th>{tab === 's1' && <th className="hide-m">Supplier</th>}{tab === 's0' && <th className="hide-s">Category</th>}<th className="hide-m">Added by</th>{tab !== 's0' && <Th t={t} k="qty" className={`q ${out ? '' : 'hide-s'}`} />}{!out && <Th t={t} k="price" className="r" />}<th><span className="sr">Correct</span></th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} tab={tab} />)}</tbody>
           </table></>
         )}
-        <Pager page={t.page} total={total} onPage={t.go} />
+        <Pager page={t.page} total={rows ? total : 0} onPage={t.go} />
       </div></LoadBox>
     </>
   );
@@ -146,26 +153,23 @@ function Row({ e: first, tab }: { e: any; tab: string }) {
   const changed = change ? signed(change, money(Math.abs(change))) : moved ? signed(moved, `${num(Math.abs(moved))} ${e.unit}`) : 'no net change';
   // Only the person who added it, or an admin, can change it.
   const may = (can.admin || e.created_by === user.id) && (e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin);
-  // Inside a tab every row goes the same way, so the sign says nothing.
-  const out = tab ? '' : e.type === 'use' ? '−' : e.net_qty !== null ? '+' : '';
   return (
     <Fragment>
       <tr>
         <td className="hide-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link></td>
         <td className="nowrap hide-s">{day(e.entry_date)}</td>
         <td className="lead">
-          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> {!tab && <span className="show-s in"><span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span></span>}
-          <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{!tab.startsWith('r') && e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`} · {e.created_by_name}</div>
-          <div className="muted small">{tab === 's1' ? <span className="show-m">{e.supplier}{e.supplier && e.proof_id && ' · '}</span> : tab === 's0' ? <>{e.supplier}<span className="show-s in">{e.supplier && ' · '}{e.category}</span>{e.proof_id && <span className={e.supplier ? '' : 'show-s in'}> · </span>}</> : [e.supplier, e.qty === null && e.category].filter(Boolean).join(' · ')}{e.proof_id && <>{!tab && (e.supplier || e.qty === null) && ' · '}<a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
+          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link>
+          <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{!tab.startsWith('r') && e.net_qty !== null && ` · ${num(e.net_qty)} ${e.unit}`} · {e.created_by_name}</div>
+          <div className="muted small">{tab === 's1' ? <span className="show-m">{e.supplier}{e.supplier && e.proof_id && ' · '}</span> : tab === 's0' && <>{e.supplier}<span className="show-s in">{e.supplier && ' · '}{e.category}</span>{e.proof_id && <span className={e.supplier ? '' : 'show-s in'}> · </span>}</>}{e.proof_id && <a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a>}</div>
           {e.adj_count > 0 && <div className="row-acts">
             <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="undo" size={14} /><b>{changed}</b> <span className="hide-s">{e.adj_count} {e.adj_count > 1 ? 'corrections' : 'correction'}</span> {open ? '▴' : '▾'}</button>
           </div>}
           {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={({ label, ...net }) => { setE({ ...e, ...net }); setAdjusting(false); setOpen(true); }} />}
         </td>
-        {!tab && <td className="hide-s"><span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span></td>}
         {tab === 's1' && <td className="hide-m wraps">{e.supplier}</td>}{tab === 's0' && <td className="hide-s">{e.category}</td>}
         <td className="hide-m">{e.created_by_name}</td>
-        {tab !== 's0' && <td className={`q ${tab.startsWith('r') ? '' : 'hide-s'}`}>{e.net_qty !== null && <Qty n={e.net_qty} unit={e.unit} sign={out} was={e.qty} />}</td>}
+        {tab !== 's0' && <td className={`q ${tab.startsWith('r') ? '' : 'hide-s'}`}>{e.net_qty !== null && <Qty n={e.net_qty} unit={e.unit} was={e.qty} />}</td>}
         {!tab.startsWith('r') && <td className="r">{isPriced(e) && <>{cash(e.net_amount)}{e.net_amount !== e.amount && <s>{cash(e.amount)}</s>}</>}</td>}
         <td className="r last-act">{may && <button className="btn small" onClick={() => setAdjusting(true)}>Correct</button>}</td>
       </tr>
