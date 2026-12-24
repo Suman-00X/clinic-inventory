@@ -5,7 +5,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { requireAuth } from './auth.ts';
+import { can, requireAuth } from './auth.ts';
 import { config } from './config.ts';
 import { one, pool, type Db } from './db.ts';
 import { HttpError } from './lib.ts';
@@ -71,7 +71,7 @@ proofsRouter.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
 
 proofsRouter.post('/', (req, _res, next) => {
-  if (req.user.role === 'viewer') throw new HttpError(403, "Your role doesn't allow this");
+  if (!(['purchase', 'use', 'pay'] as const).some((p) => can(req.user, p))) throw new HttpError(403, "You don't have permission for this");
   next();
 }, upload.single('file'), async (req, res) => {
   const type = req.file && sniff(req.file.buffer);

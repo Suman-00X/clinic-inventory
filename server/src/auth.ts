@@ -7,9 +7,10 @@ import { config } from './config.ts';
 import { many, one, pool, tx } from './db.ts';
 import { HttpError, audit, zId, zName } from './lib.ts';
 
-export const ROLES = ['admin', 'procurement', 'manager', 'accountant', 'viewer'] as const;
-export type Role = (typeof ROLES)[number];
-export type User = { id: number; username: string; name: string; role: Role };
+/** What can be ticked for a user. Everyone signed in can read; 'admin' includes everything. */
+export const PERMISSIONS = ['admin', 'purchase', 'use', 'pay', 'lists', 'alerts', 'export'] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+export type User = { id: number; username: string; name: string; permissions: Permission[] };
 
 declare global {
   namespace Express {
@@ -19,28 +20,17 @@ declare global {
   }
 }
 
-/** Who may do what. Everyone signed in can read. */
-export const PERMISSIONS = {
-  opening: ['admin', 'manager'],
-  purchase: ['admin', 'procurement'],
-  issue: ['admin', 'manager'],
-  wastage: ['admin', 'manager'],
-  count: ['admin', 'manager'],
-  expense: ['admin', 'accountant'],
-  payment: ['admin', 'accountant'],
-  materials: ['admin', 'procurement', 'manager'],
-  suppliers: ['admin', 'procurement', 'accountant'],
-  export: ['admin', 'manager', 'accountant'],
-  admin: ['admin'],
-} satisfies Record<string, Role[]>;
-export type Permission = keyof typeof PERMISSIONS;
-
-export const can = (user: User, p: Permission) => (PERMISSIONS[p] as Role[]).includes(user.role);
+export const can = (user: User, p: Permission) => user.permissions.includes('admin') || user.permissions.includes(p);
 export function requireCan(user: User, p: Permission) {
-  if (!can(user, p)) throw new HttpError(403, "Your role doesn't allow this");
+  if (!can(user, p)) throw new HttpError(403, "You don't have permission for this");
 }
 export const allow = (p: Permission): RequestHandler => (req, _res, next) => {
   requireCan(req.user, p);
+  next();
+};
+
+export const allowAny = (...list: Permission[]): RequestHandler => (req, _res, next) => {
+  if (!list.some((p) => can(req.user, p))) throw new HttpError(403, "You don't have permission for this");
   next();
 };
 
@@ -56,7 +46,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     typeof token === 'string' &&
     (await one(
       pool,
-      `SELECT u.id, u.username, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.id, u.username, u.name, u.permissions FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
       [hashToken(token)],
     ));
@@ -71,7 +61,7 @@ const zPassword = z
   .refine((s) => Buffer.byteLength(s) <= 72, 'That password is too long');
 const session = (user: User) => ({
   user,
-  can: Object.fromEntries((Object.keys(PERMISSIONS) as Permission[]).map((p) => [p, can(user, p)])),
+  can: Object.fromEntries(PERMISSIONS.map((p) => [p, can(user, p)])),
 });
 
 /* ---- sign in / out ---- */
@@ -98,7 +88,7 @@ authRouter.post('/login', loginLimit, async (req, res) => {
   await pool.query(`INSERT INTO sessions VALUES ($1, $2, now() + $3 * interval '1 day')`, [hashToken(token), row.id, SESSION_DAYS]);
   await audit(pool, row.id, 'login');
   res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400_000 });
-  res.json(session({ id: row.id, username: row.username, name: row.name, role: row.role }));
+  res.json(session({ id: row.id, username: row.username, name: row.name, permissions: row.permissions }));
 });
 
 authRouter.post('/logout', async (req, res) => {
@@ -124,10 +114,12 @@ authRouter.post('/password', requireAuth, async (req, res) => {
 
 /* ---- user management (admin) ---- */
 export const usersRouter = Router();
+/** Stored in a fixed order; admin already includes the rest. */
+const zPermissions = z.array(z.enum(PERMISSIONS)).transform((list) => (list.includes('admin') ? ['admin' as const] : PERMISSIONS.filter((p) => list.includes(p))));
 usersRouter.use(requireAuth, allow('admin'));
 
 usersRouter.get('/', async (_req, res) => {
-  res.json(await many(pool, 'SELECT id, username, name, role, active, created_at FROM users ORDER BY active DESC, name'));
+  res.json(await many(pool, 'SELECT id, username, name, permissions, active, created_at FROM users ORDER BY active DESC, name'));
 });
 
 usersRouter.post('/', async (req, res) => {
@@ -135,16 +127,16 @@ usersRouter.post('/', async (req, res) => {
     .object({
       username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, 'Username: 3–30 letters, numbers, dot, dash or underscore'),
       name: zName(80),
-      role: z.enum(ROLES),
+      permissions: zPermissions.default([]),
       password: zPassword,
     })
     .parse(req.body);
   const hash = await bcrypt.hash(body.password, 12);
   const row = await tx(async (db) => {
-    const r = await one(db, 'INSERT INTO users (username, name, role, password_hash) VALUES ($1, $2, $3, $4) RETURNING id', [
-      body.username, body.name, body.role, hash,
+    const r = await one(db, 'INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, $3, $4) RETURNING id', [
+      body.username, body.name, body.permissions, hash,
     ]);
-    await audit(db, req.user.id, 'user.create', { username: body.username, role: body.role });
+    await audit(db, req.user.id, 'user.create', { username: body.username, permissions: body.permissions });
     return r;
   });
   res.status(201).json(row);
@@ -153,18 +145,18 @@ usersRouter.post('/', async (req, res) => {
 usersRouter.patch('/:id', async (req, res) => {
   const id = zId.parse(req.params.id);
   const body = z
-    .object({ name: zName(80), role: z.enum(ROLES), active: z.boolean(), password: zPassword })
+    .object({ name: zName(80), permissions: zPermissions, active: z.boolean(), password: zPassword })
     .partial()
     .parse(req.body);
-  if (id === req.user.id && (body.active === false || (body.role && body.role !== 'admin')))
-    throw new HttpError(400, "You can't disable yourself or remove your own admin role");
+  if (id === req.user.id && (body.active === false || (body.permissions && !body.permissions.includes('admin'))))
+    throw new HttpError(400, "You can't disable yourself or remove your own admin permission");
   const hash = body.password ? await bcrypt.hash(body.password, 12) : null;
   await tx(async (db) => {
     const row = await one(
       db,
-      `UPDATE users SET name = coalesce($2, name), role = coalesce($3, role), active = coalesce($4, active),
+      `UPDATE users SET name = coalesce($2, name), permissions = coalesce($3, permissions), active = coalesce($4, active),
               password_hash = coalesce($5, password_hash) WHERE id = $1 RETURNING username`,
-      [id, body.name ?? null, body.role ?? null, body.active ?? null, hash],
+      [id, body.name ?? null, body.permissions ?? null, body.active ?? null, hash],
     );
     if (!row) throw new HttpError(404, 'User not found');
     if (body.active === false || hash) await db.query('DELETE FROM sessions WHERE user_id = $1', [id]);
@@ -178,7 +170,7 @@ export async function ensureAdmin() {
   if (await one(pool, 'SELECT 1 FROM users LIMIT 1')) return;
   const { username, password, name } = config.admin;
   if (password.length < 8) throw new Error('Set ADMIN_PASSWORD (at least 8 characters) in server/.env to create the first admin');
-  await pool.query(`INSERT INTO users (username, name, role, password_hash) VALUES ($1, $2, 'admin', $3) ON CONFLICT DO NOTHING`, [
+  await pool.query(`INSERT INTO users (username, name, permissions, password_hash) VALUES ($1, $2, '{admin}', $3) ON CONFLICT DO NOTHING`, [
     username, name, await bcrypt.hash(password, 12),
   ]);
   console.log(`Created the first admin: ${username}`);
