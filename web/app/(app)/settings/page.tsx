@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import RecordForm, { type FieldDef } from '@/components/RecordForm';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -62,14 +63,25 @@ function Categories() {
 }
 
 function Audit() {
-  const { data, error } = useApi<any[]>('/audit');
+  const [dates, setDates] = useState(NO_DATES);
+  const range = dateQuery(dates);
+  return (
+    <section className="card table-wrap"><h2>Audit log</h2>
+      <div className="row filters"><DateFilter value={dates} onChange={setDates} /></div>
+      <AuditRows key={range} range={range} />
+    </section>
+  );
+}
+
+function AuditRows({ range }: { range: string }) {
+  const { data, error } = useApi<any[]>(`/audit${range}`);
   const [older, setOlder] = useState<any[]>([]);
   const [end, setEnd] = useState(false);
   const [moreError, setMoreError] = useState('');
   const rows = [...(data ?? []), ...older];
   async function more() {
     try {
-      const next = await api<any[]>(`/audit?before=${rows.at(-1).id}`);
+      const next = await api<any[]>(`/audit${range || '?'}${range && '&'}before=${rows.at(-1).id}`);
       setOlder([...older, ...next]);
       setEnd(next.length < 50);
     } catch (e) {
@@ -77,11 +89,13 @@ function Audit() {
     }
   }
   return (
-    <section className="card table-wrap"><h2>Audit log</h2><Alert>{error || moreError}</Alert>
+    <>
+      <Alert>{error || moreError}</Alert>
+      {data && !data.length && <p className="muted">Nothing recorded in these dates.</p>}
       <table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{rows.map((a) => (
         <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td className="nowrap">{a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k]) => k !== 'id').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ')}</td></tr>
       ))}</tbody></table>
       {(data?.length ?? 0) >= 50 && !end && <div className="actions"><button className="btn" onClick={more}>Load more</button></div>}
-    </section>
+    </>
   );
 }

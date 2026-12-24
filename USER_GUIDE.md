@@ -105,27 +105,29 @@ The entry then shows the net figure, the original crossed out, and an **adjustme
 
 ## Dashboard
 
-Choose **Daily**, **Monthly**, **Quarterly** or **Yearly**, and use **‹ ›** to move between periods. The year runs from April to March.
+Choose **Daily**, **Monthly**, **Quarterly** or **Yearly**, and use **‹ ›** to move between periods. The year runs from April to March. Choose **Custom** to pick your own From and To dates.
 
 | Figure | Meaning |
 |---|---|
 | **Total spend** | Purchases + expenses |
-| **Purchases** | Bills received, whether paid yet or not |
+| **Purchases** | Materials bought for stock, such as medicines and gloves, whether paid yet or not |
+| **Expenses** | Running costs that don't go into stock, such as rent, electricity, salaries and repairs |
 | **Paid to suppliers** | Money paid for those bills; not added to total spend, so nothing counts twice |
 | **Material used** | Cost of stock issued |
 | **Stock value today** | Cost of everything in stock now |
 | **Supplier dues today** | What you still owe |
 
-The small text compares with the period before. If the current period isn't over, it compares the same number of days.
+The small text compares with the period before. If the current period isn't over, it compares the same number of days. Custom dates are compared with the same number of days just before them.
 
 **Check these two lists every day:** *Low stock* (time to reorder) and *Expiring within 90 days*. Record expired batches as wastage.
 
 ## Finding and exporting
 
-- **Entries:** search by entry number, material, supplier, batch or note, and filter by type, category or date. Open an entry to see its proof.
+- **Entries:** search by entry number, material, supplier, batch or note, and filter by type, category or date. Dates here mean the date of the entry itself. Open an entry to see its proof.
 - **Stock:** choose **Batches** to see each batch, its expiry and where it came from.
 - **Suppliers:** choose a name to see all their bills and payments.
-- **Export (CSV)** on these pages downloads a file that opens in Excel. It's available to the Admin, Manager and Accountant. On Entries, only the **date** filters apply to the export.
+- **Dates:** Entries, Stock, Suppliers and the Audit log have a date dropdown, with common choices and **Custom dates**. On Stock it shows how much came **In** and went **Out** in those dates. On Suppliers it shows what was purchased and paid in those dates. Stock in hand and dues are always today's.
+- **Export (CSV)** on these pages downloads a file that opens in Excel. It's available to the Admin, Manager and Accountant. Exports follow the **dates** you chose, but not the other filters.
 
 ## Suggested routine
 

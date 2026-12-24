@@ -23,6 +23,12 @@ const isDate = (s: string) => {
 };
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date').refine(isDate, 'Enter a valid date');
 export const zPastDate = zDate.refine((s) => s <= today(), "The date can't be in the future");
+/** Optional from/to dates, in the right order. */
+export const zRange = z.object({ from: zDate.optional(), to: zDate.optional() });
+export const inOrder = (r: { from?: string; to?: string }) => !r.from || !r.to || r.from <= r.to;
+export const ORDER_ERROR = 'The From date must be on or before the To date';
+export const parseRange = (query: unknown) => zRange.refine(inOrder, ORDER_ERROR).parse(query);
+export type DateRange = z.infer<typeof zRange>;
 export const zId = z.coerce.number().int().positive();
 /** Rupees typed by the user ("1250.50") to paise. */
 export const zMoney = z

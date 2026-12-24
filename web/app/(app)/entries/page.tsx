@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import Calculation from '@/components/Calculation';
+import DateFilter, { type Dates } from '@/components/DateFilter';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { TYPE_LABEL, day, money, num, type EntryType } from '@/lib/format';
@@ -23,6 +24,7 @@ function Entries() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
+  const [cleared, setCleared] = useState(0);
   const run = useRef(0);
   const filter = new URLSearchParams(KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))).toString();
   const [q, setQ] = useState(params.get('q') ?? '');
@@ -44,9 +46,10 @@ function Entries() {
   }
   useEffect(() => { void load(); }, [filter]);
 
-  const set = (k: string, v: string) => {
+  const set = (k: string, v: string) => setAll({ [k]: v });
+  const setAll = (values: Record<string, string>) => {
     const p = new URLSearchParams(window.location.search);
-    if (v) p.set(k, v); else p.delete(k);
+    for (const [k, v] of Object.entries(values)) if (v) p.set(k, v); else p.delete(k);
     router.replace(`/entries?${p}`, { scroll: false });
   };
   useEffect(() => {
@@ -68,9 +71,8 @@ function Entries() {
         <select aria-label="Category" value={v('category')} onChange={(e) => set('category', e.target.value)}><option value="">All categories</option>{meta?.categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Material" value={v('material')} onChange={(e) => set('material', e.target.value)}><option value="">All materials</option>{meta?.materials.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Supplier" value={v('supplier')} onChange={(e) => set('supplier', e.target.value)}><option value="">All suppliers</option>{meta?.suppliers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <input type="date" aria-label="From date" value={v('from')} onChange={(e) => set('from', e.target.value)} />
-        <input type="date" aria-label="To date" value={v('to')} onChange={(e) => set('to', e.target.value)} />
-        {filter && <button className="link" onClick={() => { setQ(''); router.replace('/entries'); }}>Clear</button>}
+        <DateFilter key={cleared} value={{ from: v('from'), to: v('to') }} onChange={(d: Dates) => setAll(d)} />
+        {filter && <button className="link" onClick={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }}>Clear</button>}
       </div>
       <Alert>{error}</Alert>
       <div className="card table-wrap">

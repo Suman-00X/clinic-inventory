@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireCan, type Permission } from './auth.ts';
 import { many, one, pool, tx, type Db } from './db.ts';
-import { HttpError, audit, once, round3, rupees, today, zDate, zId, zMoney, zPastDate, zQty, zText } from './lib.ts';
+import { HttpError, ORDER_ERROR, audit, inOrder, once, round3, rupees, today, zDate, zId, zMoney, zPastDate, zQty, zText } from './lib.ts';
 import { checkProof } from './proofs.ts';
 
 export const entriesRouter = Router();
@@ -266,7 +266,7 @@ const zFilters = z.object({
   to: zDate.optional(),
   q: z.string().trim().max(60).optional(),
   cursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_\d+$/).optional(),
-});
+}).refine(inOrder, ORDER_ERROR);
 
 entriesRouter.get('/', async (req, res) => {
   const f = zFilters.parse(req.query);

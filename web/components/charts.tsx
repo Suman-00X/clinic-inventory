@@ -22,7 +22,10 @@ export function TrendChart({ data }: { data: Bucket[] }) {
   const band = (W - L) / data.length;
   const bar = Math.min(24, band * 0.6);
   const y = (v: number) => T + plot - (v / max) * plot;
-  const short = (d: Bucket) => (d.label.startsWith('Q') ? d.label.replace('FY 20', "'") : d.label.replace(/ 20(\d\d)$/, data.length > 12 ? '' : " '$1"));
+  // Axis labels: "Q3 '26-27", "Dec '26", and for days or weeks just the first day, "3 Dec".
+  const short = ({ label }: Bucket) =>
+    /^\d/.test(label) ? label.split(' ').slice(0, 2).join(' ') : label.startsWith('Q') ? label.replace('FY 20', "'") : label.replace(/ 20(\d\d)$/, " '$1");
+  const every = data.length <= 8 ? 1 : Math.max(2, Math.ceil(data.length / 9));
   const h = hover === null ? null : data[hover];
   const top = (x: number, yy: number, height: number) => {
     const r = Math.min(4, height);
@@ -48,7 +51,7 @@ export function TrendChart({ data }: { data: Bucket[] }) {
               <g key={d.from} opacity={hover === null || hover === i ? 1 : 0.45}>
                 {p > 0 && (e > 0 ? <rect x={x} y={y(p)} width={bar} height={pH} className="s1" /> : <path d={top(x, y(p), pH)} className="s1" />)}
                 {e > 0 && eH > gap && <path d={top(x, y(p + e), eH - gap)} className="s2" />}
-                {(data.length <= 8 || (data.length - 1 - i) % 2 === 0) && <text x={x + bar / 2} y={H - 8} textAnchor="middle">{short(d)}</text>}
+                {(data.length - 1 - i) % every === 0 && <text x={x + bar / 2} y={H - 8} textAnchor="middle">{short(d)}</text>}
                 <rect x={L + i * band} y={0} width={band} height={H} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} />
               </g>
             );

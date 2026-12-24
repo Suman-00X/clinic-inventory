@@ -33,6 +33,34 @@ export function periodRange(period: Period, date: string, offset = 0): Range {
   const start = (m >= 4 ? y : y - 1) + offset;
   return { from: iso(start, 3, 1), to: iso(start + 1, 3, 0), label: fyLabel(start) };
 }
+
+/** Any dates, compared with the same number of days just before them. */
+export function customRange(from: string, to: string, today: string): { range: Range; previous: Range & { partial: boolean } } {
+  const end = to > today && from <= today ? today : to;
+  const days = daysBetween(from, end) + 1;
+  return {
+    range: { from, to, label: spanLabel(from, to) },
+    previous: { from: addDays(from, -days), to: addDays(from, -1), label: days === 1 ? 'the day before' : `previous ${days} days`, partial: false },
+  };
+}
+const spanLabel = (from: string, to: string) => {
+  const d = (s: string, year: boolean) => fmt(s, { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) });
+  return from === to ? d(from, true) : `${d(from, from.slice(0, 4) !== to.slice(0, 4))} – ${d(to, true)}`;
+};
+
+/** Splits custom dates into chart columns: days, weeks, months, quarters or years, depending on the length. */
+export function customBuckets(from: string, to: string): Range[] {
+  const days = daysBetween(from, to) + 1;
+  const unit: Period | 'week' = days <= 31 ? 'day' : days <= 120 ? 'week' : days <= 731 ? 'month' : days <= 1830 ? 'quarter' : 'year';
+  const out: Range[] = [];
+  for (let start = from; start <= to; start = addDays(out.at(-1)!.to, 1)) {
+    const full = unit === 'week' ? { from: start, to: addDays(start, 6), label: '' } : periodRange(unit, start);
+    const end = full.to < to ? full.to : to;
+    const whole = unit !== 'week' && full.from === start && full.to === end;
+    out.push({ from: start, to: end, label: whole ? full.label : spanLabel(start, end) });
+  }
+  return out;
+}
 const fyLabel = (y: number) => `FY ${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 
 /** The previous period; while the current one is still running, only as many days of it as have passed. */

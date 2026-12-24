@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool, tx } from './db.ts';
-import { HttpError, audit, today, zId, zName, zQty, zText } from './lib.ts';
+import { config } from './config.ts';
+import { HttpError, audit, parseRange, today, type DateRange, zId, zName, zQty, zText } from './lib.ts';
 
 export const mastersRouter = Router();
 mastersRouter.use(requireAuth);
@@ -21,21 +22,26 @@ mastersRouter.get('/meta', async (_req, res) => {
 /* ---- stock ---- */
 export const LOT_VALUE = `CASE WHEN s.net_qty > 0 THEN round(l.on_hand * s.net_amount / s.net_qty) ELSE 0 END`;
 
-export const stockList = () =>
+/** Dates only affect moved_in and moved_out, which are net of reversals; the rest is stock as it is now. */
+export const stockList = (range: DateRange = {}) =>
   many(
     pool,
     `SELECT m.id, m.name, m.unit, m.min_stock, m.track_expiry, m.active, m.category_id, c.name AS category,
             coalesce(sum(l.on_hand), 0) AS on_hand,
             coalesce(sum(l.on_hand) FILTER (WHERE l.expiry < $1), 0) AS expired,
             coalesce(sum(${LOT_VALUE}), 0) AS value,
-            min(l.expiry) FILTER (WHERE l.on_hand > 0) AS next_expiry
+            min(l.expiry) FILTER (WHERE l.on_hand > 0) AS next_expiry,
+            coalesce(max(v.moved_in), 0) AS moved_in, coalesce(max(v.moved_out), 0) AS moved_out
        FROM materials m JOIN categories c ON c.id = m.category_id
+       LEFT JOIN (SELECT material_id, sum(qty) FILTER (WHERE type IN ('opening', 'purchase', 'count_in')) AS moved_in,
+                         sum(qty) FILTER (WHERE type IN ('issue', 'wastage', 'count_out')) AS moved_out
+                    FROM ledger WHERE day BETWEEN $2 AND $3 GROUP BY material_id) v ON v.material_id = m.id
        LEFT JOIN lots l ON l.material_id = m.id LEFT JOIN entries s ON s.id = l.source_id
       GROUP BY m.id, c.name ORDER BY m.name`,
-    [today()],
+    [today(), range.from ?? '-infinity', range.to ?? 'infinity'],
   );
 
-mastersRouter.get('/stock', async (_req, res) => void res.json(await stockList()));
+mastersRouter.get('/stock', async (req, res) => void res.json(await stockList(parseRange(req.query))));
 
 mastersRouter.get('/stock/:id/lots', async (req, res) => {
   res.json(
@@ -51,15 +57,17 @@ mastersRouter.get('/stock/:id/lots', async (req, res) => {
 });
 
 /* ---- supplier dues: net purchases minus net payments ---- */
-export const supplierDues = () =>
+/** Dates limit purchased and paid; due is always the full balance today. */
+export const supplierDues = (range: DateRange = {}) =>
   many(
     pool,
-    `SELECT s.*, coalesce(sum(e.net_amount) FILTER (WHERE e.type = 'purchase'), 0) AS purchased,
-            coalesce(sum(e.net_amount) FILTER (WHERE e.type = 'payment'), 0) AS paid,
-            coalesce(sum(CASE e.type WHEN 'purchase' THEN e.net_amount WHEN 'payment' THEN -e.net_amount END), 0) AS due
-       FROM suppliers s LEFT JOIN entries e ON e.supplier_id = s.id GROUP BY s.id ORDER BY due DESC, s.name`,
+    `SELECT s.*, coalesce(sum(l.amount) FILTER (WHERE l.type = 'purchase' AND l.day BETWEEN $1 AND $2), 0) AS purchased,
+            coalesce(sum(l.amount) FILTER (WHERE l.type = 'payment' AND l.day BETWEEN $1 AND $2), 0) AS paid,
+            coalesce(sum(CASE l.type WHEN 'purchase' THEN l.amount WHEN 'payment' THEN -l.amount END), 0) AS due
+       FROM suppliers s LEFT JOIN ledger l ON l.supplier_id = s.id GROUP BY s.id ORDER BY due DESC, s.name`,
+    [range.from ?? '-infinity', range.to ?? 'infinity'],
   );
-mastersRouter.get('/suppliers', async (_req, res) => void res.json(await supplierDues()));
+mastersRouter.get('/suppliers', async (req, res) => void res.json(await supplierDues(parseRange(req.query))));
 
 /* ---- create / edit ---- */
 const zCategory = z.object({
@@ -115,13 +123,17 @@ crud('materials', zMaterial, 'materials');
 crud('suppliers', zSupplier, 'suppliers');
 
 mastersRouter.get('/audit', allow('admin'), async (req, res) => {
+  const { from, to } = parseRange(req.query);
   const before = req.query.before ? zId.parse(req.query.before) : null;
   res.json(
     await many(
       pool,
       `SELECT a.id, a.action, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE $1::bigint IS NULL OR a.id < $1 ORDER BY a.id DESC LIMIT 50`,
-      [before],
+        WHERE ($1::bigint IS NULL OR a.id < $1)
+          AND ($2::date IS NULL OR a.created_at >= $2::date::timestamp AT TIME ZONE $4)
+          AND ($3::date IS NULL OR a.created_at < ($3::date + 1)::timestamp AT TIME ZONE $4)
+        ORDER BY a.id DESC LIMIT 50`,
+      [before, from ?? null, to ?? null, config.timezone],
     ),
   );
 });

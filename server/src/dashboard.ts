@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool } from './db.ts';
-import { HttpError, today, zDate } from './lib.ts';
+import { HttpError, ORDER_ERROR, inOrder, parseRange, today, zDate } from './lib.ts';
 import { stockList, supplierDues } from './masters.ts';
-import { PERIODS, addDays, periodRange, previousRange, type Period } from './periods.ts';
+import { PERIODS, addDays, customBuckets, customRange, periodRange, previousRange, type Period } from './periods.ts';
 
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth);
@@ -23,12 +23,26 @@ const totals = (from: string, to: string) =>
     [from, to],
   );
 
+const zPeriod = z.object({ period: z.enum(PERIODS).default('month'), date: zDate.optional() });
+const zChartDate = zDate.refine((s) => s >= '2000-01-01' && s < '2100-01-01', 'Choose a date from the year 2000 onwards');
+const zCustom = z.object({ from: zChartDate, to: zChartDate }).refine(inOrder, ORDER_ERROR);
+
+function choosePeriod(query: Record<string, unknown>, now: string) {
+  if (query.period === 'custom') {
+    const { from, to } = zCustom.parse(query);
+    return { period: 'custom', ...customRange(from, to, now), buckets: customBuckets(from, to) };
+  }
+  const { period, date = now } = zPeriod.parse(query);
+  const n = BUCKETS[period];
+  return {
+    period, range: periodRange(period, date), previous: previousRange(period, date, now),
+    buckets: Array.from({ length: n }, (_, i) => periodRange(period, date, i - n + 1)),
+  };
+}
+
 dashboardRouter.get('/dashboard', async (req, res) => {
   const now = today();
-  const { period, date } = z.object({ period: z.enum(PERIODS).default('month'), date: zDate.default(now) }).parse(req.query);
-  const range = periodRange(period, date);
-  const previous = previousRange(period, date, now);
-  const buckets = Array.from({ length: BUCKETS[period] }, (_, i) => periodRange(period, date, i - BUCKETS[period] + 1));
+  const { period, range, previous, buckets } = choosePeriod(req.query, now);
 
   const [current, before, trend, byCategory, topUsed, stock, dues, expiring] = await Promise.all([
     totals(range.from, range.to),
@@ -87,7 +101,8 @@ function csv(headers: string[], rows: unknown[][]) {
 }
 
 dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
-  const { from, to } = z.object({ from: zDate.default('2000-01-01'), to: zDate.default(today()) }).parse(req.query);
+  const range = parseRange(req.query);
+  const dated = Boolean(range.from || range.to);
   let out: string;
   if (req.params.what === 'ledger') {
     const rows = await many(
@@ -97,7 +112,7 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
          LEFT JOIN categories c ON c.id = l.category_id LEFT JOIN materials m ON m.id = l.material_id
          LEFT JOIN suppliers s ON s.id = l.supplier_id LEFT JOIN lots t ON t.id = e.lot_id
         WHERE l.day BETWEEN $1 AND $2 ORDER BY l.day, l.serial, l.seq`,
-      [from, to],
+      [range.from ?? '-infinity', range.to ?? 'infinity'],
     );
     out = csv(
       ['Date', 'No.', 'Type', 'Line', 'Category', 'Material', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Issued / paid to', 'Reference', 'Payment mode', 'Note / reason', 'Proof', 'By'],
@@ -108,13 +123,13 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
     );
   } else if (req.params.what === 'stock') {
     out = csv(
-      ['Material', 'Category', 'In stock', 'Unit', 'Of which expired', 'Low-stock level', 'Value (Rs)', 'Next expiry'],
-      (await stockList()).map((m) => [m.name, m.category, m.on_hand, m.unit, m.expired, m.min_stock, m.value / 100, m.next_expiry]),
+      ['Material', 'Category', 'In stock', 'Unit', 'Of which expired', 'Low-stock level', 'Value (Rs)', 'Next expiry', ...(dated ? ['In during dates', 'Out during dates'] : [])],
+      (await stockList(range)).map((m) => [m.name, m.category, m.on_hand, m.unit, m.expired, m.min_stock, m.value / 100, m.next_expiry, ...(dated ? [m.moved_in, m.moved_out] : [])]),
     );
   } else if (req.params.what === 'dues') {
     out = csv(
-      ['Supplier', 'Phone', 'GSTIN', 'Purchased (Rs)', 'Paid (Rs)', 'Due (Rs)'],
-      (await supplierDues()).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.paid / 100, s.due / 100]),
+      ['Supplier', 'Phone', 'GSTIN', ...(dated ? ['Purchased during dates (Rs)', 'Paid during dates (Rs)', 'Due today (Rs)'] : ['Purchased (Rs)', 'Paid (Rs)', 'Due (Rs)'])],
+      (await supplierDues(range)).map((s) => [s.name, s.phone, s.gstin, s.purchased / 100, s.paid / 100, s.due / 100]),
     );
   } else throw new HttpError(404, 'Unknown export');
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${req.params.what}-${today()}.csv"` }).send(out);

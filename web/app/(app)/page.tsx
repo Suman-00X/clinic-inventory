@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { RankBars, TrendChart } from '@/components/charts';
+import { DateInputs, NO_DATES } from '@/components/DateFilter';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { day, num, whole } from '@/lib/format';
 
-const PERIODS = [['day', 'Daily'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly']] as const;
+const PERIODS = [['day', 'Daily'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly'], ['custom', 'Custom']] as const;
 const shift = (s: string, n: number) => new Date(Date.parse(s) + n * 86_400_000).toISOString().slice(0, 10);
 
 function Change({ now, before, label }: { now: number; before: number; label: string }) {
@@ -18,9 +19,16 @@ function Change({ now, before, label }: { now: number; before: number; label: st
 export default function Dashboard() {
   const [period, setPeriod] = useState<string>('month');
   const [date, setDate] = useState('');
-  const { data: d, error, loading } = useApi(`/dashboard?period=${period}${date ? `&date=${date}` : ''}`);
+  const [dates, setDates] = useState(NO_DATES);
+  const custom = period === 'custom';
+  const { data: d, error, loading } = useApi(`/dashboard?period=${period}${custom ? `&from=${dates.from}&to=${dates.to}` : date ? `&date=${date}` : ''}`);
   if (!d) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
 
+  const choose = (k: string) => {
+    // Custom starts from the dates on screen.
+    if (k === 'custom' && !custom) setDates({ from: d.range.from, to: d.range.to > d.today && d.range.from <= d.today ? d.today : d.range.to });
+    setPeriod(k);
+  };
   const t = d.totals, b = d.before;
   const vs = d.previous.partial && period !== 'day' ? `same days of ${d.previous.label}` : d.previous.label;
   const spend = t.purchase + t.expense;
@@ -30,24 +38,24 @@ export default function Dashboard() {
       <div className="head">
         <h1>Dashboard</h1>
         <div className="seg" role="group" aria-label="Period">
-          {PERIODS.map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)}>{l}</button>)}
+          {PERIODS.map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => choose(k)}>{l}</button>)}
         </div>
       </div>
       <div className="head">
-        <div className="row">
+        {custom ? <div className="row dates"><DateInputs both value={dates} onChange={setDates} /></div> : <div className="row">
           <button className="btn" aria-label="Previous period" onClick={() => setDate(shift(d.range.from, -1))}>‹</button>
           <b>{d.range.label}</b>
           <button className="btn" aria-label="Next period" disabled={d.range.to >= d.today} onClick={() => setDate(shift(d.range.to, 1))}>›</button>
           {(d.today < d.range.from || d.today > d.range.to) && <button className="link" onClick={() => setDate('')}>Today</button>}
-        </div>
+        </div>}
         <span className="muted small">{num(t.entries)} entries · {num(t.adjustments)} reversals and corrections</span>
       </div>
       <Alert>{error}</Alert>
 
       <div className="kpis">
         <div className="card kpi"><span className="muted">Total spend</span><strong>{whole(spend)}</strong><Change now={spend} before={b.purchase + b.expense} label={vs} /></div>
-        <div className="card kpi"><span className="muted">Purchases</span><strong>{whole(t.purchase)}</strong><Change now={t.purchase} before={b.purchase} label={vs} /></div>
-        <div className="card kpi"><span className="muted">Expenses</span><strong>{whole(t.expense)}</strong><Change now={t.expense} before={b.expense} label={vs} /></div>
+        <div className="card kpi"><span className="muted">Purchases</span><span className="muted small">Materials bought for stock</span><strong>{whole(t.purchase)}</strong><Change now={t.purchase} before={b.purchase} label={vs} /></div>
+        <div className="card kpi"><span className="muted">Expenses</span><span className="muted small">Rent, salaries, bills and other costs</span><strong>{whole(t.expense)}</strong><Change now={t.expense} before={b.expense} label={vs} /></div>
         <div className="card kpi"><span className="muted">Material used</span><strong>{whole(t.issue)}</strong><Change now={t.issue} before={b.issue} label={vs} /></div>
         <div className="card kpi"><span className="muted">Paid to suppliers</span><strong>{whole(t.payment)}</strong><Change now={t.payment} before={b.payment} label={vs} /></div>
         <div className="card kpi"><span className="muted">Wastage</span><strong>{whole(t.wastage)}</strong><Change now={t.wastage} before={b.wastage} label={vs} /></div>

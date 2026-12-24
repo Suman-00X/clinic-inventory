@@ -174,3 +174,29 @@ test('batches always equal the sum of the ledger, and numbers have no gaps', asy
   const g = (await s.pool.query('SELECT count(*) n, max(serial) m FROM entries')).rows[0];
   assert.equal(g.n, g.m);
 });
+
+test('date filters: movements and supplier totals follow the dates; stock and dues stay current', async () => {
+  const m = await material();
+  const sup = (await c.post('/suppliers', { name: 'Dated' })).body.id;
+  const id = await buy(m, '10', '100', {}, day(-20));
+  const r = await c.send('/entries', { type: 'purchase', date: day(-20), supplierId: sup, proofId: (await c.upload(PNG)).body.id, lines: [{ materialId: m, qty: '4', amount: '40' }] });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  await issue(m, '3');
+  await adjust(id, { kind: 'reversal', qty: '2', amount: '20' });
+  const at = async (from: number, to: number) => {
+    const q = `?from=${day(from)}&to=${day(to)}`;
+    const x = (await c.get(`/stock${q}`)).body.find((s: any) => s.id === m);
+    const y = (await c.get(`/suppliers${q}`)).body.find((s: any) => s.id === sup);
+    return [x.moved_in, x.moved_out, x.on_hand, y.purchased, y.due];
+  };
+  assert.deepEqual(await at(-30, -10), [14, 0, 9, 4000, 4000]);
+  assert.deepEqual(await at(0, 0), [-2, 3, 9, 0, 4000]); // a reversal counts on the day it is made
+  assert.equal((await c.get(`/dashboard?period=custom&from=${day(-20)}&to=${day(-20)}`)).body.trend.length, 1);
+  assert.match((await c.get(`/export/stock?from=${day(-30)}&to=${day(-10)}`)).body, /In during dates/);
+  assert.doesNotMatch((await c.get('/export/stock')).body, /In during dates/);
+  assert.ok((await c.get(`/audit?from=${today}&to=${today}`)).body.length > 0);
+  assert.equal((await c.get(`/audit?to=${day(-1)}`)).body.length, 0);
+  for (const p of ['/stock', '/suppliers', '/audit', '/entries', '/export/ledger', '/dashboard'])
+    assert.equal((await c.get(`${p}?period=custom&from=2026-02-02&to=2026-02-01`)).status, 400, p);
+  assert.equal((await c.get('/dashboard?period=custom')).status, 400);
+});
