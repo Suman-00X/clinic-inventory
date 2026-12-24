@@ -41,6 +41,35 @@ Files can be up to 4 MB, because Netlify rejects larger uploads. Photos are shru
 
 Put the cloud name, API key and API secret in `server/.env` and restart. Files are stored as `authenticated`, so they have no public link: the API checks the sign-in and then passes the file on. While the keys are blank, files go to `server/uploads/`. Files saved there stay there, so add the keys before real use.
 
+## Backups
+
+`.github/workflows/backup.yml` runs every night at about 2 AM India time. It dumps the database, restores the dump into a temporary database to prove it works, encrypts it, and keeps it for 90 days under **GitHub → Actions → Database backup → a run → Artifacts**. GitHub emails you if it fails.
+
+**Not included:** the bill photos and PDFs, which are in Cloudinary.
+
+**Set up once,** in a terminal in this folder:
+
+```bash
+brew install age gh
+backup/setup.sh        # creates the key, then asks for the Neon address
+git add backup/public-key.txt && git commit -m "Add backup key" && git push
+```
+
+Copy `~/clinic-backup-key.txt` to a password manager and one other safe place. **Without it, no backup can be opened.** Then run the job once: Actions → Database backup → **Run workflow**.
+
+**When you change the live database,** run `backup/setup.sh` again and paste the new address. Otherwise the old database keeps being backed up.
+
+**Once a month,** download a backup and keep it outside GitHub.
+
+**To restore:** create a new, empty database in Neon, download and unzip the backup, then:
+
+```bash
+brew install age libpq && export PATH="$(brew --prefix libpq)/bin:$PATH"
+backup/restore.sh ~/Downloads/clinic-....sql.gz.age
+```
+
+It asks for the new database's address and refuses one that already has tables. Then change `DATABASE_URL` on Render. Everyone has to sign in again. Practise this once before you need it.
+
 ## Roles
 
 Everyone signed in can read everything except Settings.

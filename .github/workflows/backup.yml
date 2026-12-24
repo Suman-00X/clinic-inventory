@@ -1,0 +1,31 @@
+# Nightly encrypted database backup. See "Backups" in README.md.
+name: Database backup
+on:
+  schedule:
+    - cron: "37 20 * * *" # 2:07 AM India time; GitHub may start it later
+  workflow_dispatch: # "Run workflow" button
+
+permissions:
+  contents: read
+concurrency: database-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: postgres:18 # must not be older than the live database
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: apt-get update -qq && apt-get install -y -qq age
+      - run: bash backup/backup.sh out
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: database-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/*.age
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
