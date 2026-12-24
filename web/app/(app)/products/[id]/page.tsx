@@ -2,14 +2,13 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { PriceChart } from '@/components/charts';
+import { EntryButtons } from '@/components/InventoryTabs';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { day, money, num } from '@/lib/format';
-import { useSession } from '@/lib/session';
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
-  const { can } = useSession();
   const { data, error } = useApi(`/products/${id}`);
   if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
   const { product: p, history } = data;
@@ -20,12 +19,12 @@ export default function ProductPage() {
       <p><Link href="/stock">‹ Inventory</Link></p>
       <div className="head">
         <div><Link className="small tap" href={`/entries?category=${p.category_id}`}>{p.category}</Link><h1>{p.name}</h1></div>
-        <div className="row">{can.purchase && <Link className="btn" href={`/add?product=${id}`}>Add</Link>}{can.use && <Link className="btn primary" href={`/use?product=${id}`}>Use</Link>}</div>
+        <EntryButtons product={id} />
       </div>
       <div className="kpis">
-        <Link className="card kpi" href="/stock"><span className="muted">In stock</span><strong>{num(p.on_hand)} {p.unit}</strong><span className="muted small">Added − used</span></Link>
+        <Link className="card kpi" href="/stock"><span className="muted">In stock</span><strong>{num(p.on_hand)} {p.unit}</strong><span className="muted small">Added − taken out</span></Link>
         <Link className="card kpi" href={`/entries?material=${id}&type=purchase`}><span className="muted">Added in total</span><strong>{num(p.added)}</strong><span className="muted small">{history.length} {history.length === 1 ? 'purchase' : 'purchases'}</span></Link>
-        <Link className="card kpi" href={`/entries?material=${id}&type=use`}><span className="muted">Used in total</span><strong>{num(p.used)}</strong><span className="muted small">Including wastage</span></Link>
+        <Link className="card kpi" href={`/entries?material=${id}&type=use`}><span className="muted">Taken out in total</span><strong>{num(p.used)}</strong><span className="muted small">Including wastage</span></Link>
         <div className="card kpi"><span className="muted">Last price per {p.unit}</span><strong>{last ? money(last.price) : 'None'}</strong>{last && <span className="muted small">Lowest {money(Math.min(...prices))} · highest {money(Math.max(...prices))}</span>}</div>
       </div>
       <section className="card"><h2>Price and quantity of each purchase</h2>

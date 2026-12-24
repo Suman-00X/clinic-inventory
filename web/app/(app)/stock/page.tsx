@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useState } from 'react';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
+import InventoryTabs from '@/components/InventoryTabs';
+import Select, { toOptions } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { day, money, num } from '@/lib/format';
@@ -29,20 +31,17 @@ function Stock() {
   const rows = data.filter((m) => (m.active || m.on_hand > 0 || can.lists) && (!cat || String(m.category_id) === cat) && (!low || isLow(m)) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <>
-      <div className="head"><h1>Inventory</h1><div className="row">
-        {can.export && <a className="btn" href={`/api/export/stock${range}`}>Export (CSV)</a>}
-        {can.purchase && <Link className="btn primary" href="/add">Add product</Link>}
-      </div></div>
+      <InventoryTabs>{can.export && <a className="btn" href={`/api/export/stock${range}`}>Export</a>}</InventoryTabs>
       <div className="row filters">
         <input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Category" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All categories</option>{cats.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={toOptions(cats)} />
         <DateFilter value={dates} onChange={setDates} />
         <button className="btn" aria-pressed={low} onClick={() => setLow(!low)}>{low ? 'Show all' : `Low stock only (${data.filter(isLow).length})`}</button>
       </div>
       <Alert>{error}</Alert>
       {range && <p className="muted small">In and Out cover the chosen dates, after reversals. Everything else is stock as it is today.</p>}
       <div className="card table-wrap">
-        {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet. Add a product to start.'}</p> : (
+        {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet. Choose Add expense to buy the first product.'}</p> : (
           <table>
             <thead><tr><th>Product</th>{range && <><th className="r hide-s">In</th><th className="r hide-s">Out</th></>}<th className="r">In stock</th><th className="r hide-s">Value</th><th className="hide-s">Next expiry</th><th /></tr></thead>
             <tbody>{rows.map((m) => (
@@ -53,9 +52,9 @@ function Stock() {
                   <td className="r">{num(m.on_hand)} {m.unit}{m.expired > 0 && <div className="bad small">{num(m.expired)} expired</div>}</td>
                   <td className="r hide-s">{money(m.value)}</td>
                   <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : <span className="muted">None</span>}</td>
-                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Batches</button>{can.use && m.on_hand > 0 && <><span className="dot"> · </span><Link href={`/use?product=${m.id}`}>Use</Link></>}</td>
+                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Batches</button>{can.use && m.on_hand > 0 && <><span className="dot"> · </span><Link href={`/take-out?product=${m.id}`}>Take out</Link></>}</td>
                 </tr>
-                {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /><Link className="small" href={`/entries?material=${m.id}${range.replace('?', '&')}`}>{range ? 'Entries for this product in these dates' : 'All entries for this product'}</Link></td></tr>}
+                {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /><Link className="small" href={`/entries?material=${m.id}${range.replace('?', '&')}`}>{range ? 'Transactions for this product in these dates' : 'All transactions for this product'}</Link></td></tr>}
               </Fragment>
             ))}</tbody>
           </table>

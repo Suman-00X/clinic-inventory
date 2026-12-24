@@ -1,18 +1,32 @@
 'use client';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 
 export type Session = { user: { id: number; name: string; username: string; permissions: string[] }; can: Record<string, boolean> };
-const Ctx = createContext<Session | null>(null);
+type Context = Session & { unread: number; refreshAlerts: () => void };
+const Ctx = createContext<Context | null>(null);
 export const useSession = () => useContext(Ctx)!;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState('');
+  const [unread, setUnread] = useState(0);
+  const path = usePathname();
+  const alerts = session?.can.alerts;
+  const refreshAlerts = useCallback(() => {
+    if (alerts) api('/alerts/count').then((r) => setUnread(r.unread), () => {});
+  }, [alerts]);
+  // Checked on every page, and each minute while the tab is open.
+  useEffect(refreshAlerts, [refreshAlerts, path]);
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === 'visible' && refreshAlerts(), 60_000);
+    return () => clearInterval(t);
+  }, [refreshAlerts]);
   useEffect(() => {
     api<Session>('/auth/me').then(setSession, (e) => e.status !== 401 && setError(e.message));
   }, []);
   if (error) return <p className="alert center-note">{error}</p>;
   if (!session) return <p className="muted center-note">Loading…</p>;
-  return <Ctx.Provider value={session}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...session, unread, refreshAlerts }}>{children}</Ctx.Provider>;
 }

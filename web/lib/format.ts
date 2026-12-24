@@ -1,17 +1,20 @@
 /** What an entry is: added, or the reason it was taken out. */
-export const kindOf = (e: any): string => (e.type === 'purchase' ? 'Added' : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
+export const kindOf = (e: any): string => (e.type === 'purchase' ? (e.material_id ? 'Added' : 'Expense') : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
 export const nameOf = (e: any): string => e.material ?? e.item ?? e.category;
 /** Only what was bought has a price. */
 export const isPriced = (e: any) => e.type === 'purchase' || e.type === 'opening';
 export const MODES = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', card: 'Card', cheque: 'Cheque' } as const;
-export const PERMISSIONS: [string, string, string][] = [
-  ['admin', 'Admin', 'Everything, including users and the audit log'],
-  ['purchase', 'Add', 'Add products and other costs, with new categories, products and suppliers'],
-  ['use', 'Use', 'Take products out: used, wastage and other reasons'],
-  ['pay', 'Pay bills', 'Mark bills as paid'],
-  ['lists', 'Lists', 'See and edit the Products and Suppliers tabs'],
-  ['alerts', 'Price alerts', 'See the Price alerts tab'],
-  ['export', 'Export', 'Download CSV files'],
+/** Key, column title, explanation, and the group its column sits under. */
+export const PERMISSIONS: [string, string, string, string][] = [
+  ['admin', 'Admin', 'Everything, including users and the audit log', ''],
+  ['purchase', 'Add expense', 'Add products and other expenses, and create categories, products and suppliers', 'Transactions'],
+  ['use', 'Take out', 'Take products out of the inventory', 'Transactions'],
+  ['pay', 'Pay bills', 'Mark bills as paid', 'Transactions'],
+  ['view', 'View', 'See the Products and Suppliers tabs', 'Products and suppliers'],
+  ['edit', 'Edit', 'Change categories, products and suppliers', 'Products and suppliers'],
+  ['delete', 'Delete', 'Delete categories, products and suppliers that were never used', 'Products and suppliers'],
+  ['alerts', 'Alerts', 'Get alerts about price changes and reversed transactions', 'Other'],
+  ['export', 'Export', 'Download CSV files', 'Other'],
 ];
 export const accessLabel = (p: string[]) =>
   p.includes('admin') ? 'Admin' : p.includes('purchase') && p.includes('use') ? 'Manager' : p.includes('purchase') ? 'Can add' : p.includes('use') ? 'Can use' : p.length ? 'Custom' : 'Read only';
