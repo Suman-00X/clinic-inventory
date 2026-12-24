@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+
+// Runs the redesign over data made by the first version, as it happens on an existing database.
+const url = 'postgres://localhost:5432/';
+const NAME = 'clinic_inventory_test_migration';
+const db = new pg.Client(url + NAME);
+const sql = (name: string) => readFile(new URL(`../src/migrations/${name}`, import.meta.url), 'utf8');
+
+before(async () => {
+  const admin = new pg.Client(`${url}postgres`);
+  await admin.connect();
+  await admin.query(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
+  await admin.query(`CREATE DATABASE ${NAME}`);
+  await admin.end();
+  await db.connect();
+});
+after(() => db.end());
+
+test('old purchases, expenses, payments and stock entries become bills and uses, with the same dues', async () => {
+  await db.query(await sql('001_init.sql'));
+  await db.query(`
+    INSERT INTO users (username, name, role, password_hash) VALUES ('a', 'A', 'admin', 'x');
+    INSERT INTO suppliers (name) VALUES ('Owed'), ('Advance');
+    INSERT INTO categories (kind, name) VALUES ('expense', 'Medicines');
+    INSERT INTO materials (name, category_id, unit) VALUES ('Gauze', 1, 'roll');`);
+  let serial = 0;
+  const add = (type: string, date: string, amount: number, o: Record<string, unknown> = {}) => {
+    const row: Record<string, unknown> = { serial: ++serial, group_id: `00000000-0000-4000-8000-${String(serial).padStart(12, '0')}`, type, entry_date: date, amount, net_amount: amount, created_by: 1, category_id: type === 'payment' ? null : 1, ...o };
+    if (row.qty) row.net_qty = row.qty;
+    const k = Object.keys(row);
+    return db.query(`INSERT INTO entries (${k}) VALUES (${k.map((_, i) => `$${i + 1}`)})`, Object.values(row));
+  };
+  const stock = { material_id: 1, qty: 5 };
+  await add('purchase', '2026-01-01', 1000, { ...stock, supplier_id: 1 });
+  await add('purchase', '2026-01-10', 2000, { ...stock, supplier_id: 1 });
+  await add('purchase', '2026-01-20', 4000, { ...stock, supplier_id: 1 });
+  await add('payment', '2026-01-12', 1000, { supplier_id: 1, payment_mode: 'upi', reference: 'R1' });
+  await add('payment', '2026-01-25', 2500, { supplier_id: 1, payment_mode: 'bank' });
+  await add('purchase', '2026-01-02', 300, { ...stock, supplier_id: 2 });
+  await add('payment', '2026-01-03', 900, { supplier_id: 2, payment_mode: 'cash' });
+  await add('expense', '2026-01-05', 700, { category_id: 9, payment_mode: 'cash' });
+  for (const t of ['issue', 'wastage', 'count_out', 'count_in', 'opening']) await add(t, '2026-01-06', 10, stock);
+  await db.query('BEGIN');
+  await db.query(await sql('002_add_use_and_bills.sql'));
+  await db.query('COMMIT');
+
+  const bills = (await db.query(`SELECT serial, amount::int, paid_amount::int, due::int, paid_on::text, paid_mode, paid_note FROM bill_totals ORDER BY serial`)).rows.map((r) => [Number(r.serial), ...Object.values(r).slice(1)]);
+  assert.deepEqual(bills, [
+    [1, 1000, 1000, 0, '2026-01-12', 'upi', 'R1'],
+    [2, 2000, 2000, 0, '2026-01-25', 'bank', ''],
+    [3, 4000, 500, 3500, '2026-01-25', 'bank', ''], // part paid
+    [6, 300, 300, 0, '2026-01-03', 'cash', ''],
+    [8, 700, 700, 0, '2026-01-05', 'cash', null],
+  ]);
+  const uses = await db.query(`SELECT r.name FROM entries e JOIN use_reasons r ON r.id = e.reason_id WHERE type = 'use' ORDER BY serial`);
+  assert.deepEqual(uses.rows.map((r) => r.name), ['Used', 'Wastage', 'Stock count shortage']);
+  assert.equal((await db.query(`SELECT 1 FROM categories WHERE name = 'Medicines (not in inventory)' AND NOT stocked`)).rowCount, 1);
+  await db.query(`INSERT INTO users (username, name, role, password_hash) VALUES ('m', 'M', 'manager', 'x'), ('v', 'V', 'viewer', 'x')`);
+  await db.query(await sql('003_permissions.sql'));
+  assert.deepEqual((await db.query('SELECT permissions FROM users ORDER BY id')).rows.map((r) => r.permissions), [['admin'], ['purchase', 'use', 'export'], []]);
+  await assert.rejects(db.query('UPDATE entries SET amount = 1'), /permanent/);
+});

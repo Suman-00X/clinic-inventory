@@ -44,6 +44,7 @@ export async function login(base: string, username: string, password: string) {
     post: (p: string, b: object) => call('POST', p, b),
     put: (p: string, b: object) => call('PUT', p, b),
     patch: (p: string, b: object) => call('PATCH', p, b),
+    del: (p: string) => call('DELETE', p),
     /** POST with a new request id. */
     send: (p: string, b: object) => call('POST', p, { requestId: randomUUID(), ...b }),
     upload: async (data: Buffer, filename = 'bill.png') => {

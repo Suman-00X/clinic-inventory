@@ -28,12 +28,12 @@ const ok = async (p: ReturnType<typeof c.post>) => {
   return r.body;
 };
 
-for (const [username, name, role] of [
-  ['procurement', 'Procurement in-charge', 'procurement'], ['manager', 'Manager', 'manager'],
-  ['accountant', 'Accountant', 'accountant'], ['viewer', 'Read-only user', 'viewer'],
-]) await ok(c.post('/users', { username, name, role, password: 'demo-pass' }));
+for (const [username, name, permissions] of [
+  ['purchaser', 'Purchaser', ['purchase']], ['user', 'Store user', ['use']], ['manager', 'Manager', ['purchase', 'use']], ['viewer', 'Read-only user', []],
+] as const) await ok(c.post('/users', { username, name, permissions, password: 'demo-pass' }));
 
 const meta = await ok(c.get('/meta'));
+const reason = (name: string) => meta.reasons.find((x: any) => x.name === name).id;
 const cat = (starts: string) => meta.categories.find((x: any) => x.name.startsWith(starts)).id;
 const day = (n: number) => new Date(Date.parse(meta.today) - n * 86_400_000).toISOString().slice(0, 10);
 const suppliers = [];
@@ -56,33 +56,35 @@ const photo = await c.upload(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAA
 for (let m = 14; m >= 0; m--) {
   const start = m * 30 + 6;
   for (const s of [0, 1, 2]) {
-    let total = 0;
     const lines = items.flatMap((it, i) => {
       if (it[7] !== s) return [];
       const qty = Math.round(it[6] * wobble(i, m));
       const amount = Math.round(qty * it[5] * (1 + (14 - m) * 0.006));
-      total += amount;
       const expiry = day(start - (m === 1 && i % 3 === 0 ? 85 : 400 + i * 20));
       return [{ materialId: ids[i], qty: String(qty), amount: String(amount), batchNo: `B${14 - m}${i}7`, expiry: it[4] ? expiry : null }];
     });
     await ok(c.send('/entries', { type: 'purchase', date: day(start), supplierId: suppliers[s], reference: `INV-${1000 + (14 - m) * 3 + s}`, proofId: photo.body.id, lines }));
-    if (m > 0) await ok(c.send('/entries', { type: 'payment', date: day(start - 5), supplierId: suppliers[s], amount: String(total), paymentMode: 'bank', reference: `NEFT${m}${s}` }));
   }
   for (const [i, it] of items.entries())
     for (const [k, party] of ['OPD', 'Ward', 'Lab'].entries())
-      await ok(c.send('/entries', { type: 'issue', date: day(Math.max(start - 2 - k * 2, 0)), materialId: ids[i], qty: String(Math.max(1, Math.floor((it[6] * 0.77 * wobble(i, m)) / 3))), party }));
-  for (const [name, amount, mode] of [['Rent', 25000, 'bank'], ['Electricity', 5200 + ((m * 731) % 2400), 'upi'], ['Biomedical', 3500, 'bank'], ['Internet', 1499, 'upi']] as const)
-    await ok(c.send('/entries', { type: 'expense', date: day(start), categoryId: cat(name), amount: String(amount), paymentMode: mode, party: name === 'Rent' ? 'Building owner' : null }));
+      await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: day(Math.max(start - 2 - k * 2, 0)), materialId: ids[i], qty: String(Math.max(1, Math.floor((it[6] * 0.77 * wobble(i, m)) / 3))), party }));
+  for (const [name, item, amount] of [['Rent', 'Clinic rent', 25000], ['Electricity', 'Electricity bill', 5200 + ((m * 731) % 2400)], ['Biomedical', 'Waste collection', 3500], ['Internet', 'Internet plan', 1499]] as const)
+    await ok(c.send('/entries', { type: 'purchase', date: day(start), lines: [{ categoryId: cat(name), item, amount: String(amount) }] }));
 }
 const newest = (await ok(c.get(`/entries?type=purchase&material=${ids[4]}`))).items[0].id;
 await ok(c.send(`/entries/${newest}/adjustments`, { kind: 'reversal', qty: '2', amount: '840', reason: 'Returned 2 damaged boxes' }));
 await ok(c.send(`/entries/${newest}/adjustments`, { kind: 'correction', amount: '150', reason: 'Delivery charge missed' }));
-const [lot] = await ok(c.get(`/stock/${ids[1]}/lots`));
-await ok(c.send('/entries', { type: 'wastage', date: meta.today, lotId: lot.id, qty: '3', note: 'Strips damaged by water' }));
+await ok(c.send('/entries', { type: 'use', reasonId: reason('Wastage'), date: meta.today, materialId: ids[1], qty: '3', note: 'Strips damaged by water' }));
+// Everything but the newest month is paid.
+for (let more = true; more; ) {
+  const { items } = await ok(c.get(`/bills?status=unpaid&to=${day(20)}`));
+  for (const b of items) await ok(c.post(`/bills/${b.id}/paid`, { paidOn: new Date(Date.parse(b.bill_date) + 5 * 86_400_000).toISOString().slice(0, 10), mode: 'bank' }));
+  more = items.length === 40;
+}
 // Leave two items low.
 for (const i of [7, 9]) {
   const s = (await ok(c.get('/stock'))).find((x: any) => x.id === ids[i]);
-  await ok(c.send('/entries', { type: 'issue', date: meta.today, materialId: ids[i], qty: String(s.on_hand - s.expired - 2), party: 'OPD' }));
+  await ok(c.send('/entries', { type: 'use', reasonId: reason('Used'), date: meta.today, materialId: ids[i], qty: String(s.on_hand - s.expired - 2), party: 'OPD' }));
 }
-console.log('Demo data ready. Sign in as admin / demo-admin, or as procurement, manager, accountant or viewer / demo-pass.');
+console.log('Demo data ready. Sign in as admin / demo-admin, or as purchaser, user, manager or viewer / demo-pass.');
 process.exit(0);

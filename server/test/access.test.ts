@@ -9,14 +9,18 @@ let meta: any, material: number, supplier: number;
 before(async () => {
   s = await start('access');
   as.admin = await s.login('admin', 'admin-pass');
-  await Promise.all(['procurement', 'manager', 'accountant', 'viewer'].map(async (role) => {
-    const r = await as.admin.post('/users', { username: role, name: role, role, password: 'password-1' });
+  const people = { purchaser: ['purchase'], user: ['use'], manager: ['purchase', 'use'], accounts: ['pay', 'lists', 'alerts', 'export'], viewer: [] };
+  await Promise.all(Object.entries(people).map(async ([name, permissions]) => {
+    const r = await as.admin.post('/users', { username: name, name, permissions, password: 'password-1' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    as[role] = await s.login(role, 'password-1');
+    as[name] = await s.login(name, 'password-1');
   }));
   meta = (await as.admin.get('/meta')).body;
   material = (await as.admin.post('/materials', { name: 'Paracetamol', category_id: meta.categories.find((c: any) => c.name === 'Medicines').id, unit: 'strip', min_stock: '5' })).body.id;
   supplier = (await as.admin.post('/suppliers', { name: '=HYPERLINK("x"),Co' })).body.id;
+  const lines = [{ materialId: material, qty: '20', amount: '200' }];
+  const bought = await as.admin.send('/entries', { type: 'purchase', date: meta.today, supplierId: supplier, proofId: (await as.admin.upload(PNG)).body.id, lines });
+  assert.equal(bought.status, 201, JSON.stringify(bought.body));
 });
 after(() => s.stop());
 
@@ -26,40 +30,47 @@ const who = async (run: (c: Client) => Promise<{ status: number }>) => {
   return out.sort();
 };
 
-test('each role can only make its own kinds of entry', async () => {
-  const rent = meta.categories.find((c: any) => c.name === 'Rent').id;
+test('each permission allows only its own kinds of entry', async () => {
   const date = meta.today;
-  const lines = [{ materialId: material, qty: '5', amount: '10' }];
   const entry = (b: object) => who((c) => c.send('/entries', { date, ...b }));
-  assert.deepEqual(await entry({ type: 'opening', lines }), ['admin', 'manager']);
-  assert.deepEqual(await entry({ type: 'purchase', supplierId: supplier, lines }), ['admin', 'procurement']);
-  assert.deepEqual(await entry({ type: 'issue', materialId: material, qty: '1', party: 'OPD' }), ['admin', 'manager']);
-  assert.deepEqual(await entry({ type: 'expense', categoryId: rent, amount: '10', paymentMode: 'cash' }), ['accountant', 'admin']);
-  assert.deepEqual(await entry({ type: 'payment', supplierId: supplier, amount: '10', paymentMode: 'upi' }), ['accountant', 'admin']);
+  assert.deepEqual(await entry({ type: 'purchase', supplierId: supplier, lines: [{ materialId: material, qty: '5', amount: '10' }] }), ['admin', 'manager', 'purchaser']);
+  assert.deepEqual(await entry({ type: 'use', materialId: material, qty: '1', reasonId: meta.reasons[0].id }), ['admin', 'manager', 'user']);
 });
 
 test('reversals need the same permission as the entry', async () => {
-  const pay = (await as.admin.get('/entries?type=payment')).body.items[0].id;
-  assert.deepEqual(await who((c) => c.send(`/entries/${pay}/adjustments`, { kind: 'reversal', amount: '1', reason: 'x' })), ['accountant', 'admin']);
+  const id = (await as.admin.get('/entries?type=use')).body.items[0].id;
+  assert.deepEqual(await who((c) => c.send(`/entries/${id}/adjustments`, { kind: 'reversal', qty: '0.1', reason: 'x' })), ['admin', 'manager', 'user']);
 });
 
-test('users, categories, audit log and exports are restricted; reading is not', async () => {
+test('whoever adds products can add to the lists; editing, paying, suppliers and alerts need their own tick', async () => {
+  const cat = meta.categories.find((c: any) => c.stocked).id;
+  assert.deepEqual(await who((c) => c.post('/categories', { name: 'X' })), ['accounts', 'admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/materials', { name: 'Y', category_id: cat, unit: 'box' })), ['accounts', 'admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/suppliers', { name: 'Z' })), ['accounts', 'admin', 'manager', 'purchaser']);
+  assert.deepEqual(await who((c) => c.post('/reasons', { name: 'W' })), ['accounts', 'admin', 'manager', 'user']);
+  assert.deepEqual(await who((c) => c.put(`/categories/${cat}`, { name: 'Medicines' })), ['accounts', 'admin']);
+  const bill = (await as.viewer.get('/bills')).body.items[0].id;
+  assert.deepEqual(await who((c) => c.post(`/bills/${bill}/paid`, { paidOn: '1999-01-01' })), ['accounts', 'admin']);
+  assert.deepEqual(await who((c) => c.del(`/bills/${bill}/paid`)), ['accounts', 'admin']);
+  for (const p of ['/suppliers', '/alerts', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
+});
+
+test('users, audit log and exports are restricted; reading is not', async () => {
   assert.deepEqual(await who((c) => c.get('/users')), ['admin']);
   assert.deepEqual(await who((c) => c.get('/audit')), ['admin']);
-  assert.deepEqual(await who((c) => c.post('/categories', { kind: 'expense', name: 'X' })), ['admin']);
-  assert.deepEqual(await who((c) => c.get('/export/dues')), ['accountant', 'admin', 'manager']);
-  for (const p of ['/dashboard', '/entries', '/stock', '/suppliers', '/meta']) assert.equal((await as.viewer.get(p)).status, 200, p);
+  assert.deepEqual(await who((c) => c.get('/export/bills')), ['accounts', 'admin']);
+  for (const p of ['/dashboard', '/entries', '/stock', '/bills', '/meta', `/products/${material}`]) assert.equal((await as.viewer.get(p)).status, 200, p);
 });
 
 test('timing is reported, and sign-in is checked only once per request', async () => {
-  for (const [path, queries] of [['/stock', 2], ['/meta', 5], ['/dashboard', 9]] as const) {
+  for (const [path, queries] of [['/stock', 2], ['/meta', 7], ['/dashboard', 9]] as const) {
     const t = (await as.viewer.raw(path)).headers.get('server-timing')!;
     assert.match(t, new RegExp(`^db;dur=[\\d.]+;desc="${queries} queries", app;dur=[\\d.]+$`), path);
   }
 });
 
 test('nothing but health and login works signed out', async () => {
-  for (const p of ['/dashboard', '/entries', '/stock', '/suppliers', '/meta', '/users', '/audit', '/export/ledger', '/auth/me', '/proofs/x'])
+  for (const p of ['/dashboard', '/entries', '/stock', '/suppliers', '/meta', '/users', '/audit', '/bills', '/alerts', '/products/1', '/export/ledger', '/auth/me', '/proofs/x'])
     assert.equal((await fetch(s.base + p)).status, 401, p);
 });
 
@@ -71,21 +82,23 @@ test('proofs: real type is checked, viewers cannot upload, others cannot attach 
   const got = await as.viewer.raw(`/proofs/${mine}`);
   assert.equal(got.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await got.arrayBuffer()), PNG);
-  const rent = meta.categories.find((c: any) => c.name === 'Rent').id;
-  const r = await as.accountant.send('/entries', { type: 'expense', date: meta.today, categoryId: rent, amount: '1', paymentMode: 'cash', proofId: mine });
+  const r = await as.purchaser.send('/entries', { type: 'purchase', date: meta.today, supplierId: supplier, lines: [{ materialId: material, qty: '1', amount: '1' }], proofId: mine });
   assert.equal(r.status, 400);
 });
 
 test('CSV exports quote cells and defuse formulas', async () => {
-  const r = await as.admin.get('/export/dues');
+  const r = await as.admin.get('/export/suppliers');
   assert.ok(r.body.includes(`"'=HYPERLINK(""x""),Co"`), r.body);
   assert.equal((await as.admin.get('/export/ledger')).status, 200);
   assert.equal((await as.admin.get('/export/stock')).status, 200);
+  assert.equal((await as.admin.get('/export/bills')).status, 200);
 });
 
 test('bad input is a clear 400', async () => {
-  const send = (b: object) => as.admin.send('/entries', { type: 'expense', date: meta.today, categoryId: 9, paymentMode: 'cash', amount: '5', ...b });
-  for (const b of [{ amount: '-5' }, { amount: '1.234' }, { amount: '0' }, { date: '2026-02-30' }, { date: '2999-01-01' }, { type: 'nope' }, { categoryId: 1 }, { type: 'expense', categoryId: 999 }]) {
+  const other = meta.categories.find((c: any) => !c.stocked).id;
+  const send = ({ date = meta.today, type = 'purchase', ...l }: any) => as.admin.send('/entries', { type, date, lines: [{ categoryId: other, item: 'Rent', amount: '5', ...l }] });
+  assert.equal((await send({})).status, 201);
+  for (const b of [{ amount: '-5' }, { amount: '1.234' }, { amount: '0' }, { date: '2026-02-30' }, { date: '2999-01-01' }, { type: 'expense' }, { type: 'payment' }, { categoryId: 999 }, { categoryId: null }, { item: ' ' }]) {
     const r = await send(b);
     assert.equal(r.status, 400, JSON.stringify(b));
     assert.ok(r.body.error);
@@ -94,9 +107,13 @@ test('bad input is a clear 400', async () => {
   assert.equal((await as.admin.post('/suppliers', { name: 'PARACETAMOL' })).status, 409);
 });
 
-test('disabling a user signs them out at once; admins cannot lock themselves out', async () => {
+test('disabling a user signs them out at once; admins cannot lock themselves out; ticks apply at once', async () => {
   const users = (await as.admin.get('/users')).body;
   const id = (u: string) => users.find((x: any) => x.username === u).id;
+  assert.equal((await as.viewer.get('/alerts')).status, 403);
+  await as.admin.patch(`/users/${id('viewer')}`, { permissions: ['alerts'] });
+  assert.equal((await as.viewer.get('/alerts')).status, 200);
+  assert.equal((await as.admin.patch(`/users/${id('admin')}`, { permissions: ['use'] })).status, 400);
   assert.equal((await as.admin.patch(`/users/${id('viewer')}`, { active: false })).status, 200);
   assert.equal((await as.viewer.get('/stock')).status, 401);
   assert.equal((await as.admin.patch(`/users/${id('admin')}`, { active: false })).status, 400);

@@ -37,7 +37,7 @@ IFS='|' read -r e0 a0 <<<"$before"; IFS='|' read -r e1 a1 <<<"$after"; IFS='|' r
 { ((e0 <= e && e <= e1)) && ((a0 <= a && a <= a1)); } || fail "Restored counts are wrong: entries $e (expected $e0-$e1), adjustments $a (expected $a0-$a1)"
 drift=$(psql "${test_db[@]}" -XAtq -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM (SELECT l.id FROM lots l
   JOIN entries e ON e.lot_id = l.id JOIN ledger g ON g.entry_id = e.id GROUP BY l.id
-  HAVING l.on_hand <> sum(CASE WHEN g.type IN ('issue','wastage','count_out') THEN -g.qty ELSE g.qty END)) x")
+  HAVING l.on_hand <> sum(CASE WHEN g.type = 'use' THEN -g.qty ELSE g.qty END)) x")
 [ "$drift" = 0 ] || fail "Stock and history disagree for $drift batches"
 if psql "${test_db[@]}" -Xq -v ON_ERROR_STOP=1 -c "UPDATE entries SET amount = amount + 1" >/dev/null 2>&1 && ((e > 0)); then
   fail "The restored copy lost its protection against edits"
