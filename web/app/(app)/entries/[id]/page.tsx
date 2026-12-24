@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import AdjustModal from '@/components/AdjustModal';
+import Icon from '@/components/Icon';
 import Calculation from '@/components/Calculation';
 import { Alert, ProofThumb } from '@/components/ui';
 import { useApi } from '@/lib/api';
@@ -10,15 +11,22 @@ import { MODES, dateTime, day, isPriced, kindOf, money, nameOf } from '@/lib/for
 import { useSession } from '@/lib/session';
 
 export default function EntryPage() {
+  return <Suspense><Entry /></Suspense>;
+}
+
+function Entry() {
+  const target = useSearchParams().get('adj');
   const { id } = useParams<{ id: string }>();
   const { can } = useSession();
   const { data, error, reload } = useApi(`/entries/${id}`);
   const [adjusting, setAdjusting] = useState(false);
   const [done, setDone] = useState('');
+  // From an alert: bring the reversal into view.
+  useEffect(() => { if (data && target) document.getElementById(`adj-${target}`)?.scrollIntoView({ block: 'center' }); }, [Boolean(data), target]);
   if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
   const { entry: e, adjustments, related, bill, proofTypes, permission, pricedByUser } = data;
   const proofs = [
-    ...(e.proof_id ? [{ id: e.proof_id, label: 'Entry' }] : []),
+    ...(e.proof_id ? [{ id: e.proof_id, label: 'Bill' }] : []),
     ...adjustments.filter((a: any) => a.proof_id).map((a: any) => ({ id: a.proof_id, label: `#${e.serial}.${a.seq}` })),
   ];
   const to = (href: string, label: string) => label && <Link href={href}>{label}</Link>;
@@ -30,15 +38,15 @@ export default function EntryPage() {
   ];
   return (
     <>
-      <p><Link href="/entries">‹ All entries</Link></p>
+      <p><Link href="/entries">‹ All transactions</Link></p>
       <div className="head">
-        <div><span className="muted">Entry #{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Bill unpaid' : bill.paid_on ? ` · Bill paid ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
-        {can[permission] && e.type !== 'payment' && <button className="btn primary" onClick={() => { setDone(''); setAdjusting(true); }}>Add reversal / correction</button>}
+        <div><span className="muted">#{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Bill unpaid' : bill.paid_on ? ` · Bill paid ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
+        {can[permission] && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse</button>}
       </div>
       {done && <p className="done" role="status">{done} saved.</p>}
       <section className="card"><h2>Calculation</h2>
-        <Calculation entry={e} adjustments={adjustments} />
-        <p className="muted small">Entries can't be edited or deleted. Fix mistakes with a reversal or correction.</p>
+        <Calculation entry={e} adjustments={adjustments} highlight={target} />
+        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, reverse it and add the right one.</p>
       </section>
       <div className="grid2">
         <section className="card"><h2>Details</h2>

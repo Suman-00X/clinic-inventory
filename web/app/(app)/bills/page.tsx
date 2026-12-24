@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
+import Select, { toOptions } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { MODES, day, money } from '@/lib/format';
@@ -13,18 +14,19 @@ export default function BillsPage() {
 }
 
 function Bills() {
-  const { can } = useSession();
+  const { can, user } = useSession();
   const params = useSearchParams();
   const { data: meta } = useApi('/meta');
   const [status, setStatus] = useState(params.get('status') ?? 'unpaid');
   const [supplier, setSupplier] = useState(params.get('supplier') ?? '');
   const [dates, setDates] = useState({ from: params.get('from') ?? NO_DATES.from, to: params.get('to') ?? NO_DATES.to });
+  const [mine, setMine] = useState(params.get('by') ?? '');
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
   const [paying, setPaying] = useState<any>(null);
   const [undo, setUndo] = useState<any>(null);
   const run = useRef(0);
-  const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
+  const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['by', mine], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
 
   async function load(cursor?: string) {
     const id = ++run.current;
@@ -41,13 +43,15 @@ function Bills() {
   if (!d) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
   return (
     <>
-      <div className="head"><h1>Bills</h1>{can.export && <a className="btn" href={`/api/export/bills${dateQuery(dates)}`}>Export (CSV)</a>}</div>
+      <div className="head"><h1>Bills</h1>{can.export && <a className="btn" href={`/api/export/bills${dateQuery(dates)}`}>Export</a>}</div>
       <div className="row filters">
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="unpaid">Unpaid</option><option value="paid">Paid</option><option value="all">All bills</option></select>
-        <select aria-label="Supplier" value={supplier} onChange={(e) => setSupplier(e.target.value)}><option value="">All suppliers</option>{meta?.suppliers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <Select label="Status" empty="All bills" value={status === 'all' ? '' : status} onChange={(x) => setStatus(x || 'all')} options={[{ value: 'unpaid', label: 'Unpaid' }, { value: 'paid', label: 'Paid' }]} />
+        <Select label="Supplier" empty="All suppliers" value={supplier} onChange={setSupplier} options={toOptions(meta?.suppliers)} />
         <DateFilter value={dates} onChange={setDates} />
       </div>
       <Alert>{error}</Alert>
+      {mine && <p className="note">Only bills added by {mine === String(user.id) ? 'you' : 'one person'}. <button className="link" onClick={() => setMine('')}>Show all</button></p>}
+      {status === 'paid' && (dates.from || dates.to) && <p className="muted small">Dates are when each bill was paid.</p>}
       <p>{d.totals.unpaid ? <><b>{money(d.totals.due)}</b> to pay on {d.totals.unpaid} {d.totals.unpaid > 1 ? 'bills' : 'bill'}.</> : 'Nothing to pay.'}</p>
       <div className="card table-wrap">
         {!d.items.length ? <p className="muted">{status === 'unpaid' ? 'No unpaid bills.' : 'No bills match.'}</p> : (
@@ -103,11 +107,11 @@ function PayModal({ bill, today, onClose, onSaved }: { bill: any; today: string;
       <form onSubmit={submit} noValidate>
         <div className="calc"><div className="total"><span>{bill.supplier ?? bill.lines[0].name}<small>{bill.reference || `#${bill.serial}`} · {day(bill.bill_date)}</small></span><span>{money(bill.due)}</span></div></div>
         <div className="cols">
-          <Field label="Paid on"><input type="date" min={bill.bill_date} max={today} value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
-          <Field label="Payment mode" hint="optional"><select value={v.mode} onChange={(e) => setV({ ...v, mode: e.target.value })}><option value="">Choose…</option>{Object.entries(MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+          <Field label="Paid on" required><input type="date" min={bill.bill_date} max={today} value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
+          <Field label="Payment mode"><Select what="payment mode" empty="Not given" value={v.mode} onChange={(mode) => setV({ ...v, mode })} options={Object.entries(MODES).map(([value, label]) => ({ value, label }))} /></Field>
         </div>
-        <Field label="Note" hint="optional: reference number or anything else"><input maxLength={300} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
-        <ProofInput value={proof} onChange={setProof} onBusy={setUploading} />
+        <Field label="Note" hint="such as a reference number"><input maxLength={300} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
+        <ProofInput label="Proof of payment" value={proof} onChange={setProof} onBusy={setUploading} />
         <Alert>{error}</Alert>
         <div className="actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || uploading}>{busy ? 'Saving…' : 'Mark as paid'}</button></div>
       </form>

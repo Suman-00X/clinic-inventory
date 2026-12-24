@@ -4,12 +4,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import Calculation from '@/components/Calculation';
 import DateFilter, { type Dates } from '@/components/DateFilter';
+import { EntryButtons } from '@/components/InventoryTabs';
+import Select, { toOptions } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
-const KEYS = ['q', 'type', 'reason', 'by', 'category', 'material', 'supplier', 'from', 'to'];
+const KEYS = ['q', 'type', 'reason', 'stocked', 'by', 'category', 'material', 'supplier', 'from', 'to'];
 
 export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
@@ -64,24 +66,25 @@ function Entries() {
   const range = new URLSearchParams([['from', v('from')], ['to', v('to')]].filter(([, x]) => x)).toString();
   return (
     <>
-      <div className="head"><h1>Entries</h1>
-        {can.export && <a className="btn" href={`/api/export/ledger?${range}`}>Export{range ? ' these dates' : ' all'} (CSV)</a>}
+      <div className="head"><h1>Transactions</h1><div className="row">
+        {can.export && <a className="btn" href={`/api/export/ledger?${range}`}>Export{range ? ' these dates' : ''}</a>}<EntryButtons /></div>
       </div>
       <div className="row filters">
         <input type="search" placeholder="Search #, product, supplier, note" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Type" value={v('reason') ? `r${v('reason')}` : v('type')} onChange={(e) => setAll(e.target.value.startsWith('r') ? { type: 'use', reason: e.target.value.slice(1) } : { type: e.target.value, reason: '' })}><option value="">Added and used</option><option value="purchase">Added</option><option value="use">Taken out (all)</option>{meta?.reasons.map((r: any) => <option key={r.id} value={`r${r.id}`}>{r.name}</option>)}</select>
-        <select aria-label="Category" value={v('category')} onChange={(e) => set('category', e.target.value)}><option value="">All categories</option>{meta?.categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select aria-label="Product" value={v('material')} onChange={(e) => set('material', e.target.value)}><option value="">All products</option>{meta?.materials.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select aria-label="Supplier" value={v('supplier')} onChange={(e) => set('supplier', e.target.value)}><option value="">All suppliers</option>{meta?.suppliers.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <Select label="Type" empty="All types" value={v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : v('type')} onChange={(x) => setAll({ type: x.startsWith('r') ? 'use' : x.startsWith('s') ? 'purchase' : x, reason: x.startsWith('r') ? x.slice(1) : '', stocked: x.startsWith('s') ? x.slice(1) : '' })}
+          options={[{ value: 'purchase', label: 'All expenses' }, { value: 's1', label: 'Products bought' }, { value: 's0', label: 'Other expenses' }, { value: 'use', label: 'All taken out' }, ...(meta?.reasons ?? []).map((r: any) => ({ value: `r${r.id}`, label: r.name, group: 'Taken out because' }))]} />
+        <Select label="Category" empty="All categories" value={v('category')} onChange={(x) => set('category', x)} options={toOptions(meta?.categories)} />
+        <Select label="Product" empty="All products" value={v('material')} onChange={(x) => set('material', x)} options={toOptions(meta?.materials)} />
+        <Select label="Supplier" empty="All suppliers" value={v('supplier')} onChange={(x) => set('supplier', x)} options={toOptions(meta?.suppliers)} />
         <DateFilter key={cleared} value={{ from: v('from'), to: v('to') }} onChange={(d: Dates) => setAll(d)} />
         {filter && <button className="link" onClick={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }}>Clear</button>}
       </div>
       <Alert>{error}</Alert>
-      {v('by') && rows?.[0] && <p className="muted small">Only entries by {rows[0].created_by_name}.</p>}
+      {v('by') && rows?.[0] && <p className="muted small">Only transactions by {rows[0].created_by_name}.</p>}
       <div className="card table-wrap">
-        {!rows ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted">{filter ? 'No entries match these filters.' : 'No entries yet.'}</p> : (
+        {!rows ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <table>
-            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>Entry</th><th className="r hide-s">Quantity</th><th className="r">Price</th></tr></thead>
+            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>What</th><th className="r hide-s">Quantity</th><th className="r">Price</th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
           </table>
         )}
@@ -101,10 +104,10 @@ function Row({ e }: { e: any }) {
         <td className="hide-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link></td>
         <td className="nowrap hide-s">{day(e.entry_date)}</td>
         <td>
-          <Link href={e.material_id ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <Link href={e.reason_id ? `/entries?type=use&reason=${e.reason_id}` : `/entries?type=${e.type === 'purchase' ? 'purchase' : ''}`} className={`tag ${e.type !== 'use' ? 'g' : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</Link>
+          <Link href={e.material_id ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <Link href={e.reason_id ? `/entries?type=use&reason=${e.reason_id}` : `/entries?type=purchase&stocked=${e.material_id ? 1 : 0}`} className={`tag ${e.type !== 'use' ? (e.material_id ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</Link>
           <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`}</div>
           <div className="muted small">{e.supplier && <><Link href={`/entries?supplier=${e.supplier_id}`}>{e.supplier}</Link> · </>}{e.party && <><Link href={`/entries?q=${encodeURIComponent(e.party)}`}>{e.party}</Link> · </>}{e.item && <><Link href={`/entries?category=${e.category_id}`}>{e.category}</Link> · </>}{e.batch_no && `Batch ${e.batch_no} · `}<Link href={`/entries?by=${e.created_by}`}>{e.created_by_name}</Link>{e.proof_id && <> · <a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
-          {e.adj_count > 0 && <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}>↺ {e.adj_count} {e.adj_count > 1 ? 'adjustments' : 'adjustment'} {open ? '▴' : '▾'}</button>}
+          {e.adj_count > 0 && <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}>↺ {e.adj_count} {e.adj_count > 1 ? 'reversals' : 'reversal'} {open ? '▴' : '▾'}</button>}
         </td>
         <td className="r hide-s">{e.net_qty !== null && <>{out}{num(e.net_qty)} {e.unit}{e.net_qty !== e.qty && <s>{num(e.qty)}</s>}</>}</td>
         <td className="r">{isPriced(e) && <>{money(e.net_amount)}{e.net_amount !== e.amount && <s>{money(e.amount)}</s>}</>}</td>
