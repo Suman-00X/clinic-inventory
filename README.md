@@ -82,7 +82,7 @@ The admin ticks what each user may do in **Settings → Users and permissions**.
 | `alerts` | Price changes and corrections, with a personal unread count |
 | `export` | CSV files |
 
-All five make an admin, who alone can mark bills as paid back, manage users, reasons and the organisation name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin. Only the person who added a transaction can reverse or correct it, and they still need that permission.
+An admin is marked as one when added (`users.is_admin`), always has all five, and alone can mark bills as paid back, correct other people's transactions, manage users, reasons and the organisation name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin\* (all five, not an admin), Admin. Otherwise only the person who added a transaction can reverse or correct it, and they still need that permission.
 
 ## How it works
 

@@ -48,11 +48,12 @@ The admin ticks up to five boxes for each person. The ticks decide the role, whi
 | **Staff** | Take out |
 | **Storekeeper** | Add expense and Take out |
 | **Manager** | Any of Edit lists, Alerts or Download CSV, but not all five boxes |
-| **Admin** | All five. Only an admin can mark bills as paid back, manage users and see the audit log |
+| **Admin\*** | All five, but not marked as admin |
+| **Admin** | Marked as admin when added. Only an admin can mark bills as paid back, correct anyone's transactions, manage users and see the audit log |
 
 ## First-time setup (admin)
 
-1. **Settings → Users and permissions → Add user.** Give each person their own account, then tick what they may do in their row. Ticks save at once, and the fifth tick makes that person an admin. Don't share accounts, because the history shows who did what.
+1. **Settings → Users and permissions → Add user.** Give each person their own account, then tick what they may do in their row. Ticks save at once. To add another admin, tick **This user is an admin** while adding them; their permissions can't be changed afterwards. Don't share accounts, because the history shows who did what.
 2. **Settings → Organisation.** Enter your organisation's name, such as ABC Hospitals. Everyone sees it at the top of the menu.
 3. **Inventory → Products.** Check the categories, and keep them few. You can add products here, or while adding a bill. For each product, set:
    - **Unit:** how you count it, such as strip, box, vial or piece. Always buy and take out in the same unit.
@@ -95,7 +96,7 @@ Whoever adds a bill has already paid the supplier, so the clinic owes **that per
 
 ## Fixing a mistake
 
-Choose **Reverse / correct** under the row in Transactions. Only the person who added the transaction can do this, not even the admin can do it for them. It adds a sub-entry under that row:
+Choose **Reverse / correct** under the row in Transactions. Only the person who added the transaction, or an admin, can do this. It adds a sub-entry under that row:
 
 - **− Reversal** when too much was entered, or goods were returned. **Reverse all of it** fills in everything.
 - **+ Correction** when something was missed.
