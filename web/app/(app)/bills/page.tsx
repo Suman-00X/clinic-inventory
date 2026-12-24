@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import { categoryOptions } from '@/components/QuickAdd';
 import Loading from '@/components/Loader';
@@ -49,23 +50,22 @@ function Bills() {
   if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
-      <div className="head"><div><h1>Bills to pay back</h1><p className="muted">Whoever added a bill has already paid the supplier, so the money goes back to that person.</p></div>{can.export && <a className="btn" href={`/api/export/bills${dateQuery(dates)}`}>Export</a>}</div>
-      <div className="row filters">
+      <div className="head"><h1>Bills</h1>{can.export && <a className="btn" href={`/api/export/bills${dateQuery(dates)}`}>Export</a>}</div>
+      <Filters>
         <Select label="Status" empty="All bills" value={status === 'all' ? '' : status} onChange={(x) => setStatus(x || 'all')} options={within([{ value: 'unpaid', label: 'Not paid back' }, { value: 'paid', label: 'Paid back' }], d.facets.status, status)} />
         <Select label="Supplier" empty="All suppliers" value={supplier} onChange={setSupplier} options={within(toOptions(meta?.suppliers), d.facets.supplier, supplier)} />
         <Select label="Category" empty="All categories" value={category} onChange={setCategory} options={within(categoryOptions(meta?.categories), d.facets.category, category)} />
         <Select label="Entered by" empty="Everyone" value={by} onChange={setBy} options={within(toOptions(meta?.people), d.facets.by, by)} />
         <DateFilter key={cleared} value={dates} onChange={setDates} />
         <ClearFilters count={[supplier, by, category, dates.from || dates.to, status !== 'unpaid'].filter(Boolean).length} onClear={() => { setStatus('unpaid'); setSupplier(''); setBy(''); setCategory(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
-      {status === 'paid' && (dates.from || dates.to) && <p className="muted small">Dates are when each bill was paid back.</p>}
       {d.people.length > 0 && (
         <div className="owed">{d.people.map((x: any) => (
           <section key={x.id} className={`card ${by === String(x.id) ? 'is-on' : ''}`}>
-            <button className="owed-who" aria-pressed={by === String(x.id)} onClick={() => { setBy(by === String(x.id) ? '' : String(x.id)); setStatus('unpaid'); }}><span>{x.name}</span><strong>{money(x.due)}</strong><small>{x.bills} {x.bills === 1 ? 'bill' : 'bills'} not paid back</small></button>
+            <button className="owed-who" aria-pressed={by === String(x.id)} onClick={() => { setBy(by === String(x.id) ? '' : String(x.id)); setStatus('unpaid'); }}><span>{x.name}</span><strong>{money(x.due)}</strong><small>{x.bills} {x.bills === 1 ? 'bill' : 'bills'}</small></button>
             {/* Paying everything needs the full list in view, so not while other filters hide some bills. */}
-            {can.admin && !supplier && !category && !dates.from && !dates.to && <button className="btn primary small" onClick={() => setPaying({ url: '/bills/pay-back', to: x.name, due: x.due, first: x.latest, what: `All ${x.bills} unpaid ${x.bills === 1 ? 'bill' : 'bills'}`, extra: { userId: x.id, total: x.due } })}>Pay back all</button>}
+            {can.admin && !supplier && !category && !dates.from && !dates.to && <button className="btn primary small" onClick={() => setPaying({ url: '/bills/pay-back', to: x.name, due: x.due, first: x.latest, what: `All ${x.bills} unpaid ${x.bills === 1 ? 'bill' : 'bills'}`, extra: { userId: x.id, total: x.due } })}>Pay all</button>}
           </section>
         ))}</div>
       )}
@@ -80,7 +80,7 @@ function Bills() {
                 <td className="hide-s"><Items lines={b.lines} /></td>
                 <td className="r">{money(b.amount)}{b.paid_amount > 0 && b.due > 0 && <div className="small muted">{money(b.due)} left</div>}</td>
                 <td className="r wrap">
-                  {b.due > 0 ? <>{can.admin ? <button className="btn small" onClick={() => setPaying({ url: `/bills/${b.id}/paid`, to: b.by, due: b.due, first: b.bill_date, what: `#${b.serial} · ${day(b.bill_date)}` })}>Mark as paid back</button> : <span className="tag w">{b.paid_amount ? 'Part paid back' : 'Not paid back'}</span>}</> : !b.paid_on ? <span className="tag">Nothing due</span> : <>
+                  {b.due > 0 ? <>{can.admin ? <button className="btn small" onClick={() => setPaying({ url: `/bills/${b.id}/paid`, to: b.by, due: b.due, first: b.bill_date, what: `#${b.serial} · ${day(b.bill_date)}` })}>Mark paid</button> : <span className="tag w">{b.paid_amount ? 'Part paid back' : 'Not paid back'}</span>}</> : !b.paid_on ? <span className="tag">Nothing due</span> : <>
                     <span className="tag g">✓ Paid back</span><div className="small muted">{day(b.paid_on)}{b.paid_mode && ` · ${MODES[b.paid_mode as keyof typeof MODES]}`}</div>
                     {b.paid_proof_id && <a className="small" href={`/api/proofs/${b.paid_proof_id}`} target="_blank" rel="noreferrer">Payment proof</a>}
                     {can.admin && <button className="link small undo" onClick={() => setUndo(b)}>Undo</button>}</>}

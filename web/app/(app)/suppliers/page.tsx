@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import DeleteModal from '@/components/DeleteModal';
 import Icon from '@/components/Icon';
@@ -31,12 +32,12 @@ export default function SuppliersPage() {
   return (
     <>
       <InventoryTabs>{can.export && <a className="btn" href={`/api/export/suppliers${range}`}>Export</a>}{can.purchase && <button className="btn" onClick={() => setEdit({})}><Icon name="plus" size={18} />New supplier</button>}</InventoryTabs>
-      <div className="row filters">
+      <Filters>
         <input type="search" placeholder="Search name, phone, GSTIN" aria-label="Search suppliers" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Status" empty="Active and inactive" value={status} onChange={setStatus} options={within([{ value: 'on', label: 'Active' }, { value: 'off', label: 'Inactive' }], allowed.status, status)} />
         <DateFilter key={cleared} value={dates} onChange={setDates} />
         <ClearFilters count={[q, status, range].filter(Boolean).length} onClear={() => { setQ(''); setStatus(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
       <div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No suppliers match.' : 'No suppliers yet.'}</p> : (

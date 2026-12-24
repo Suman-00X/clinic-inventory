@@ -45,19 +45,18 @@ function Entry() {
         {can[permission] && may && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Correct</button>}
       </div>
       {done && <p className="done" role="status">{done} saved.</p>}
-      <section className="card"><h2>Calculation</h2>
+      <section className="card">
         <Calculation entry={e} adjustments={adjustments} highlight={target} />
-        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, {may ? 'you' : `only ${e.created_by_name}, who added it, or an admin`} can add a correction under it.</p>
       </section>
       <div className="grid2">
-        <section className="card"><h2>Details</h2>
+        <section className="card">
           <dl>{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd className="pre">{v}</dd></div>)}</dl>
         </section>
-        <section className="card"><h2>Proof</h2>
-          {proofs.length ? <div className="row">{proofs.map((p) => <figure key={p.id} style={{ margin: 0 }}><ProofThumb proof={{ id: p.id, mime: proofTypes[p.id] }} /><figcaption className="muted small">{p.label}</figcaption></figure>)}</div> : <p className="muted">No proof attached.</p>}
+        {(proofs.length > 0 || related.length > 0 || bill) && <section className="card">{proofs.length > 0 && <h2>Proof</h2>}
+          {proofs.length ? <div className="row">{proofs.map((p) => <figure key={p.id} style={{ margin: 0 }}><ProofThumb proof={{ id: p.id, mime: proofTypes[p.id] }} /><figcaption className="muted small">{p.label}</figcaption></figure>)}</div> : null}
           {related.length > 0 && <><h2 style={{ marginTop: '1.2rem' }}>{bill ? 'On the same bill' : 'Saved together'}</h2><ul className="plain">{related.map((r: any) => <li key={r.id}><Link href={`/entries/${r.id}`}>#{r.serial} {r.material}</Link>{isPriced(e) && <span>{money(r.net_amount)}</span>}</li>)}</ul></>}
           {bill && <p className="small" style={{ marginTop: '.8rem' }}><Link href={`/bills?status=${bill.due > 0 ? 'unpaid' : 'paid'}&by=${e.created_by}`}>Bill total {money(bill.amount)}{bill.due > 0 ? `, ${money(bill.due)} to pay back to ${e.created_by_name}` : ', paid back'}</Link></p>}
-        </section>
+        </section>}
       </div>
       {adjusting && <AdjustModal entry={e} pricedByUser={pricedByUser} onClose={() => setAdjusting(false)} onSaved={(r) => { setAdjusting(false); setDone(r.label); void reload(); }} />}
     </>

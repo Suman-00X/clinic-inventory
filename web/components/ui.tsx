@@ -61,7 +61,7 @@ export function ProofInput({ value, onChange, onBusy, required, label = 'Proof' 
   }
   return (
     <div className="field">
-      <span className="label">{label}{required && <Star />} <span className="muted">{required ? '' : 'optional, '}photo or PDF up to 4 MB</span></span>
+      <span className="label">{label}{required && <Star />} <span className="muted">{required ? '' : 'optional, '}up to 4 MB</span></span>
       {value ? (
         <div className="proof-row">
           <ProofThumb proof={value} />
@@ -78,7 +78,6 @@ export function ProofInput({ value, onChange, onBusy, required, label = 'Proof' 
             Take photo
             <input type="file" accept="image/*" capture="environment" disabled={busy} onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
           </label>
-          <span className="muted small drop-hint">or drop a file here</span>
         </div>
       )}
       <Alert>{error}</Alert>

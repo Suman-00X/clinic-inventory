@@ -187,11 +187,11 @@ function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMet
       {review && (
         <Modal title="Check before saving" onClose={() => !busy && setReview(false)}>
           <div className="calc">
-            {lines.map((l) => <div key={l.key}><span>{find(l.materialId)?.name}{!isOther(l) && `, ${l.qty} ${find(l.materialId)?.unit}`}{isOther(l) && <small>Not in the inventory</small>}</span><span>{money(toPaise(l.amount) ?? 0)}</span></div>)}
+            {lines.map((l) => <div key={l.key}><span>{find(l.materialId)?.name}{!isOther(l) && `, ${l.qty} ${find(l.materialId)?.unit}`}</span><span>{money(toPaise(l.amount) ?? 0)}</span></div>)}
             <div className="total"><span>Total</span><span>{money(total)}</span></div>
           </div>
-          <p className="muted small">{day(f.date)}{proof ? ' · Proof attached' : ' · No proof attached'} · The admin pays you back; see Bills</p>
-          <p className="note">Once saved, this can't be edited. A mistake is fixed with a correction under it, and the admin is told.</p>
+          <p className="muted small">{day(f.date)}{proof && ' · Bill photo attached'}</p>
+          <p className="muted small">This can't be edited after saving.</p>
           <div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => setReview(false)}>Back</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Confirm and save'}</button></div>
         </Modal>
       )}

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import InventoryTabs from '@/components/InventoryTabs';
 import Loading from '@/components/Loader';
@@ -41,30 +42,29 @@ function Stock() {
   return (
     <>
       <InventoryTabs>{can.export && <a className="btn" href={`/api/export/stock${range}`}>Export</a>}</InventoryTabs>
-      <div className="row filters">
+      <Filters>
         <input type="search" placeholder="Search products" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={within(toOptions(cats), allowed.category, cat)} />
         <Select label="Status" empty="Any stock level" value={status} onChange={setStatus} options={within([['in', 'In stock'], ['out', 'Out of stock'], ['low', 'Low stock'], ['expired', 'Has expired stock'], ['soon', 'Expires within 90 days']].map(([value, label]) => ({ value, label })), allowed.status, status)} />
         <DateFilter key={cleared} value={dates} onChange={setDates} />
         <ClearFilters count={[q, cat, status, range].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
-      {range && <p className="muted small">In and Out cover the chosen dates, after corrections. Everything else is stock as it is today.</p>}
       <div className="card table-wrap">
-        {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet. Choose Add expense to buy the first product.'}</p> : (
+        {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet.'}</p> : (
           <table>
             <thead><tr><th>Product</th>{range && <><th className="r hide-s">In</th><th className="r hide-s">Out</th></>}<th className="r">In stock</th><th className="r hide-s">Value</th><th className="hide-s">Next expiry</th><th /></tr></thead>
             <tbody>{rows.map((m) => (
               <Fragment key={m.id}>
                 <tr>
-                  <td><Link href={`/products/${m.id}`}>{m.name}</Link> {isLow(m) && <span className="tag b">⚠ Low</span>} {!m.active && <span className="tag">Inactive</span>}<div className="small"><button className="link quiet" onClick={() => setCat(String(m.category_id))}>{m.category}</button></div>{range && <div className="small show-s">In {num(m.moved_in)} · Out {num(m.moved_out)}</div>}</td>
+                  <td><Link href={`/products/${m.id}`}>{m.name}</Link> {isLow(m) && <span className="tag b">⚠ Low</span>} {!m.active && <span className="tag">Inactive</span>}<div className="small muted">{m.category}</div>{range && <div className="small show-s">In {num(m.moved_in)} · Out {num(m.moved_out)}</div>}</td>
                   {range && <><td className="r hide-s">{num(m.moved_in)}</td><td className="r hide-s">{num(m.moved_out)}</td></>}
                   <td className="r">{num(m.on_hand)} {m.unit}{m.expired > 0 && <div className="bad small">{num(m.expired)} expired</div>}</td>
                   <td className="r hide-s">{money(m.value)}</td>
-                  <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : <span className="muted">None</span>}</td>
-                  <td className="r acts"><button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Expiry dates</button>{can.use && m.on_hand > 0 && <><span className="dot"> · </span><Link href={`/take-out?product=${m.id}`}>Take out</Link></>}</td>
+                  <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : null}</td>
+                  <td className="r acts">{m.next_expiry && <button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Expiry dates</button>}{can.use && m.on_hand > 0 && <Link className="btn small" href={`/take-out?product=${m.id}`}>Take out</Link>}</td>
                 </tr>
-                {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /><Link className="small" href={`/entries?material=${m.id}${range.replace('?', '&')}`}>{range ? 'Transactions for this product in these dates' : 'All transactions for this product'}</Link></td></tr>}
+                {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /></td></tr>}
               </Fragment>
             ))}</tbody>
           </table>

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
 import { categoryOptions } from '@/components/QuickAdd';
@@ -10,10 +11,10 @@ import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
-import { dateTime, day, money, num } from '@/lib/format';
+import { dateTime, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
-const KINDS = [['', 'All'], ['higher', 'Price went up'], ['lower', 'Price went down'], ['changed', 'Corrected']] as const;
+const KINDS = [['', 'All'], ['higher', 'Price up'], ['lower', 'Price down'], ['changed', 'Corrected']] as const;
 
 export default function AlertsPage() {
   const { can, refreshAlerts } = useSession();
@@ -47,18 +48,18 @@ export default function AlertsPage() {
   const count = (k: string) => (d ? (k ? d.counts[k] : d.counts.higher + d.counts.lower + d.counts.changed) : 0);
   let lastDay = '';
   return (
-    <div className="narrow">
+    <div>
       <div className="head"><h1>Alerts</h1>{fresh.size > 0 && <span className="tag new">{fresh.size} new</span>}</div>
       <div className="chips" role="group" aria-label="Kind of alert">{KINDS.map(([k, l]) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{l} <span>{num(count(k))}</span></button>)}</div>
-      <div className="row filters">
+      <Filters>
         {([['category', 'Category', 'All categories', categoryOptions(meta?.categories)], ['material', 'Product', 'All products', toOptions(meta?.materials)], ['supplier', 'Supplier', 'All suppliers', toOptions(meta?.suppliers)], ['by', 'Entered by', 'Everyone', toOptions(meta?.people)]] as const).map(([k, label, empty, options]) => (
           <Select key={k} label={label} empty={empty} value={f[k]} onChange={(x) => setF({ ...f, [k]: x })} options={within(options, d?.facets[k], f[k])} />
         ))}
         <DateFilter key={cleared} value={dates} onChange={setDates} />
         <ClearFilters count={[kind, ...Object.values(f), dates.from || dates.to].filter(Boolean).length} onClear={() => { setKind(''); setF(NONE); setDates(NO_DATES); setCleared(cleared + 1); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
-      {!d ? <Loading rows /> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'Nothing yet. You will see price changes and corrected transactions here.'}</p></section>}
+      {!d ? <Loading rows /> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'No alerts yet.'}</p></section>}
       <ul className="feed">{d?.items.map((a: any) => {
         const date = dateTime(a.at).split(',')[0];
         const heading = date !== lastDay && (lastDay = date);
@@ -79,14 +80,14 @@ function Item({ a, fresh }: { a: any; fresh: boolean }) {
     <article className={`card alert-card ${a.kind} ${fresh ? 'fresh' : ''}`}>
       <span className="alert-icon"><Icon name={changed ? 'undo' : up ? 'up' : 'down'} /></span>
       <div className="alert-body">
-        <h3><Link className="cover" href={href}>{changed ? `${a.user_name} corrected #${a.serial}, ${a.name}` : `${a.name} costs ${up ? 'more' : 'less'}`}</Link>{fresh && <span className="dot-new" title="New"><span className="sr">New</span></span>}</h3>
+        <h3><Link className="cover" href={href}>{changed ? `${a.user_name} corrected #${a.serial}, ${a.name}` : a.name}</Link>{fresh && <span className="dot-new" title="New"><span className="sr">New</span></span>}</h3>
         {changed ? (
           <p>{[a.qty ? `${a.qty > 0 ? '+' : ''}${num(a.qty)} ${a.unit}` : '', a.type !== 'use' && a.amount ? `${a.amount > 0 ? '+' : ''}${money(a.amount)}` : ''].filter(Boolean).join(' and ').replaceAll('-', '−')}. “{a.reason}”</p>
         ) : (
-          <><p className="price-line"><s>{money(a.previous)}</s> → <b>{money(a.price)}</b> per {a.unit} <span className={`tag ${up ? 'b' : 'g'}`}>{up ? '▲' : '▼'} {pct}%</span></p>
-            <p className="muted small">{Math.round(Math.abs(diff) * a.qty) > 0 && <>{money(Math.round(Math.abs(diff) * a.qty))} {up ? 'more' : 'less'} for {num(a.qty)} {a.unit}. </>}Bought {day(a.day)} by {a.user_name}, <Link href={`/entries/${a.entry_id}`}>#{a.serial}</Link></p></>
+          <p className="price-line"><s>{money(a.previous)}</s> → <b>{money(a.price)}</b> per {a.unit} <span className={`tag ${up ? 'b' : 'g'}`}>{up ? '▲' : '▼'} {pct}%</span></p>
         )}
       </div>
+      {!changed && <Link className="alert-no small" href={`/entries/${a.entry_id}`}>#{a.serial}</Link>}
       {!changed && a.trend.length > 1 && <Spark values={a.trend} up={up} />}
     </article>
   );

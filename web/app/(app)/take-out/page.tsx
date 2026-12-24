@@ -146,7 +146,7 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
             <div className="total"><span>Left in stock</span><span>{num((lots ?? []).reduce((s, l) => s + l.on_hand, 0) - toQty(f.qty)!)} {m.unit}</span></div>
           </div>
           <p className="muted small">{day(f.date)}</p>
-          <p className="note">Once saved, this can't be edited. A mistake is fixed with a correction under it, and the admin is told.</p>
+          <p className="muted small">This can't be edited after saving.</p>
           <div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => setReview(false)}>Back</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Confirm and save'}</button></div>
         </Modal>
       )}

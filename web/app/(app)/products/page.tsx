@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DeleteModal from '@/components/DeleteModal';
 import Icon from '@/components/Icon';
 import InventoryTabs from '@/components/InventoryTabs';
@@ -37,14 +38,14 @@ export default function ProductsPage() {
         <button className="btn" onClick={() => setEdit({ kind: 'category' })}><Icon name="plus" size={18} />New category</button>
         <button className="btn" onClick={() => setEdit({ kind: 'product' })}><Icon name="plus" size={18} />New product</button></>}
       </InventoryTabs>
-      <div className="row filters"><input type="search" placeholder="Search categories and products" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Filters><input type="search" placeholder="Search categories and products" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Category" empty="All categories" value={cat} onChange={setCat} options={within(categoryOptions(meta.categories), allowed.category, cat)} />
         <Select label="Status" empty="Active and inactive" value={status} onChange={setStatus} options={within([{ value: 'on', label: 'Active' }, { value: 'off', label: 'Inactive' }], allowed.status, status)} />
         <ClearFilters count={[q, cat, status].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
       {!shown.length && <p className="muted">Nothing matches these filters.</p>}
-      {shown.map((c: any) => (
+      <div className="masonry">{shown.map((c: any) => (
         <section className="card" key={c.id}>
           <div className="head tight"><h2>{c.name} <Tags c={c} /></h2><div className="row">
             {c.active && can.purchase && <button className="link" onClick={() => setEdit({ kind: 'product', record: { category_id: c.id } })}>+ Product</button>}<Change kind="category" row={c} /></div></div>
@@ -52,11 +53,11 @@ export default function ProductsPage() {
             <li key={m.id}><span>{c.stocked ? <Link href={`/products/${m.id}`}>{m.name}</Link> : m.name} {!m.active && <span className="tag">Inactive</span>}{m.unit && <span className="muted small"> per {m.unit}{m.last_price && ` · last ${money(m.last_price)}`}</span>}</span><Change kind="product" row={m} /></li>
           ))}</ul> : <p className="muted">No products yet.</p>}
         </section>
-      ))}
+      ))}</div>
       {del && <DeleteModal what={del.kind} name={del.row.name} path={`${del.kind === 'category' ? '/categories' : '/materials'}/${del.row.id}`} onClose={() => setDel(null)} onDone={() => { setDel(null); void reload(); }} />}
       {edit && <QuickAdd kind={edit.kind} meta={meta} record={edit.record} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void reload(); }} />}
     </>
   );
 }
 
-const Tags = ({ c }: { c: any }) => <>{!c.active && <span className="tag">Inactive</span>} {!c.stocked && <span className="tag o">Not kept in the inventory</span>}</>;
+const Tags = ({ c }: { c: any }) => <>{!c.active && <span className="tag">Inactive</span>} {!c.stocked && <span className="tag o">Expense</span>}</>;

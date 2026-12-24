@@ -5,6 +5,7 @@ import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
 import AdjustModal from '@/components/AdjustModal';
 import Calculation from '@/components/Calculation';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { type Dates } from '@/components/DateFilter';
 import { EntryButtons } from '@/components/InventoryTabs';
 import Icon from '@/components/Icon';
@@ -79,7 +80,7 @@ function Entries() {
       <div className="head"><h1>Transactions</h1><div className="row">
         {can.export && <a className="btn" href={`/api/export/ledger?${range}`}>Export{range ? ' these dates' : ''}</a>}<EntryButtons /></div>
       </div>
-      <div className="row filters">
+      <Filters>
         <input type="search" placeholder="Search #, product, supplier, note" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="Type" empty="All types" value={kind} onChange={(x) => setAll({ type: x.startsWith('r') ? 'use' : x.startsWith('s') ? 'purchase' : x, reason: x.startsWith('r') ? x.slice(1) : '', stocked: x.startsWith('s') ? x.slice(1) : '' })}
           options={within([{ value: 'purchase', label: 'All expenses' }, { value: 's1', label: 'Products bought' }, { value: 's0', label: 'Other expenses' }, { value: 'use', label: 'All taken out' }, ...(meta?.reasons ?? []).map((r: any) => ({ value: `r${r.id}`, label: r.name, group: 'Taken out because' }))], facets?.kind, kind)} />
@@ -91,7 +92,7 @@ function Entries() {
         {pick('adjusted', 'Corrections', 'Any status', [{ value: '1', label: 'Corrected only' }])}
         <DateFilter key={cleared} value={{ from: v('from'), to: v('to') }} onChange={(d: Dates) => setAll(d)} />
         <ClearFilters count={KEYS.filter((k) => v(k) && !['from', 'to', 'type'].includes(k)).length + Number(Boolean(v('type') && !v('reason') && !v('stocked'))) + Number(Boolean(v('from') || v('to')))} onClear={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
       <div className="card table-wrap">
         {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (

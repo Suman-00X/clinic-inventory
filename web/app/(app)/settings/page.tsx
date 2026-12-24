@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
+import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
 import Info from '@/components/Info';
@@ -59,8 +60,7 @@ function Users() {
   }
   return (
     <section className="card table-wrap">
-      <div className="head"><h2>Users and permissions</h2><button className="btn primary" onClick={() => setEdit({})}><Icon name="plus" size={18} />Add user</button></div>
-      <p className="muted">Tick what each person may do. It saves at once, and their role follows from the ticks. An admin always has every permission.</p>
+      <div className="head"><div className="title"><h2>Users</h2><Info about="Roles">The ticks decide the role. Purchaser: Add expense. Staff: Take out. Storekeeper: both. Manager: Edit lists, Alerts or Download CSV. Admin*: all five. Admin: also pays bills, manages users and corrects anyone’s transactions.</Info></div><button className="btn primary" onClick={() => setEdit({})}><Icon name="plus" size={18} />Add user</button></div>
       {added && <p className="done" role="status">{added.is_admin ? 'Admin added, with full access.' : 'User added. Now tick what they may do in the highlighted row.'}</p>}
       <Alert>{error || failed}</Alert>
       <table className="stack perms"><thead>
@@ -72,9 +72,6 @@ function Users() {
           <td className="r"><button className="link" onClick={() => setEdit(u)}>Edit</button></td>
         </tr>
       ))}</tbody></table>
-      <div className="roles"><h3>How roles are named</h3><dl>
-        {[['Read only', 'no ticks'], ['Purchaser', 'Add expense'], ['Staff', 'Take out'], ['Storekeeper', 'Add expense and Take out'], ['Manager', 'any of Edit lists, Alerts or Download CSV, but not all five'], ['Admin*', 'all five, but not an admin'], ['Admin', 'marked as admin when added. Only an admin can mark bills as paid, correct anyone\'s transactions, manage users and see the audit log']].map(([r, t]) => <div key={r}><dt>{r}</dt><dd>{t}</dd></div>)}
-      </dl></div>
       {edit && <RecordForm title={edit.id ? `Edit ${edit.username}` : 'Add user'} path={`/users${edit.id ? `/${edit.id}` : ''}`} method={edit.id ? 'PATCH' : 'POST'} fields={fields} record={edit} onClose={() => setEdit(null)} onSaved={(r) => { if (!edit.id) setAdded(r); setEdit(null); void reload(); }} />}
     </section>
   );
@@ -149,13 +146,13 @@ function Audit() {
   useEffect(() => { void load(); }, [query]);
   return (
     <section className="card table-wrap"><h2>Audit log</h2>
-      <div className="row filters">
+      <Filters>
         <input type="search" placeholder="Search details, such as #12 or a name" aria-label="Search details" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <Select label="Who" empty="Everyone" value={f.user} onChange={(user) => setF({ ...f, user })} options={within(toOptions(users ?? []), d?.facets.user, f.user)} />
         <Select label="Action" empty="All actions" value={f.action} onChange={(action) => setF({ ...f, action })} options={within(Object.entries(ACTIONS).map(([value, label]) => ({ value, label })), d?.facets.action, f.action)} />
         <DateFilter key={cleared} value={dates} onChange={setDates} />
         <ClearFilters count={[...Object.values(f), dates.from || dates.to].filter(Boolean).length} onClear={() => { setF(NONE); setTyped(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
-      </div>
+      </Filters>
       <Alert>{error}</Alert>
       {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
         <table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (

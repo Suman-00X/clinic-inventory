@@ -29,9 +29,9 @@ export default function ProductPage() {
         <EntryButtons product={id} />
       </div>
       <div className="kpis">
-        <Link className="card kpi" href="/stock"><span className="muted">In stock</span><strong>{num(p.on_hand)} {p.unit}</strong><span className="muted small">Added − taken out</span></Link>
-        <Link className="card kpi" href={`/entries?material=${id}&type=purchase`}><span className="muted">Added in total</span><strong>{num(p.added)}</strong><span className="muted small">{history.length} {history.length === 1 ? 'purchase' : 'purchases'}</span></Link>
-        <Link className="card kpi" href={`/entries?material=${id}&type=use`}><span className="muted">Taken out in total</span><strong>{num(p.used)}</strong><span className="muted small">Including wastage</span></Link>
+        <Link className="card kpi" href="/stock"><span className="muted">In stock</span><strong>{num(p.on_hand)} {p.unit}</strong></Link>
+        <Link className="card kpi" href={`/entries?material=${id}&type=purchase`}><span className="muted">Added</span><strong>{num(p.added)}</strong></Link>
+        <Link className="card kpi" href={`/entries?material=${id}&type=use`}><span className="muted">Taken out</span><strong>{num(p.used)}</strong></Link>
         <div className="card kpi"><span className="muted">Last price per {p.unit}</span><strong>{last ? money(last.price) : 'None'}</strong>{last && <span className="muted small">Lowest {money(Math.min(...prices))} · highest {money(Math.max(...prices))}</span>}</div>
       </div>
       <section className="card"><h2>Price and quantity of each purchase</h2>
