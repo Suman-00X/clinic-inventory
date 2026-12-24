@@ -1,0 +1,52 @@
+'use client';
+import { useState, type FormEvent } from 'react';
+import { api } from '@/lib/api';
+import { Alert, Field, Modal } from './ui';
+
+export type FieldDef = {
+  name: string; label: string; hint?: string; type?: 'text' | 'password' | 'select' | 'check' | 'area';
+  options?: [string | number, string][]; required?: boolean; default?: unknown; max?: number;
+};
+
+/** A small add/edit form in a dialog, driven by a list of fields. */
+export default function RecordForm({ title, path, method, fields, record, onClose, onSaved }: {
+  title: string; path: string; method: 'POST' | 'PUT' | 'PATCH'; fields: FieldDef[]; record?: any; onClose: () => void; onSaved: () => void;
+}) {
+  const [v, setV] = useState<Record<string, any>>(() =>
+    Object.fromEntries(fields.map((f) => [f.name, f.type === 'check' ? (record?.[f.name] ?? f.default ?? false) : String(record?.[f.name] ?? f.default ?? '')])));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const missing = fields.find((f) => f.required && !String(v[f.name]).trim());
+    if (missing) return setError(`${missing.label} is required`);
+    setBusy(true);
+    try {
+      // A blank password on an edit means "keep the current one".
+      const body = Object.fromEntries(Object.entries(v).filter(([k, x]) => !(k === 'password' && x === '')));
+      await api(path, { method, body });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  const set = (k: string, x: unknown) => setV((o) => ({ ...o, [k]: x }));
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        {fields.map((f) => f.type === 'check' ? (
+          <label className="check" key={f.name}><input type="checkbox" checked={v[f.name]} onChange={(e) => set(f.name, e.target.checked)} />{f.label}</label>
+        ) : (
+          <Field key={f.name} label={f.label} hint={f.hint}>
+            {f.type === 'select' ? <select value={v[f.name]} onChange={(e) => set(f.name, e.target.value)}><option value="">Choose…</option>{f.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              : f.type === 'area' ? <textarea rows={2} maxLength={f.max} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
+              : <input type={f.type ?? 'text'} maxLength={f.max} autoComplete={f.type === 'password' ? 'new-password' : 'off'} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />}
+          </Field>
+        ))}
+        <Alert>{error}</Alert>
+        <div className="actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
+      </form>
+    </Modal>
+  );
+}

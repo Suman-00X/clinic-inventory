@@ -1,0 +1,59 @@
+import { z } from 'zod';
+import { config } from './config.ts';
+import { one, type Db } from './db.ts';
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date());
+
+export const round3 = (n: number) => Math.round(n * 1000) / 1000;
+export const rupees = (paise: number) =>
+  `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0 })}`;
+
+/* ---- request fields ---- */
+const isDate = (s: string) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date').refine(isDate, 'Enter a valid date');
+export const zPastDate = zDate.refine((s) => s <= today(), "The date can't be in the future");
+export const zId = z.coerce.number().int().positive();
+/** Rupees typed by the user ("1250.50") to paise. */
+export const zMoney = z
+  .string()
+  .trim()
+  .regex(/^\d{1,10}(\.\d{1,2})?$/, 'Enter a valid amount')
+  .transform((s) => Math.round(Number(s) * 100));
+export const zQty = z
+  .string()
+  .trim()
+  .regex(/^\d{1,9}(\.\d{1,3})?$/, 'Enter a valid quantity (up to 3 decimals)')
+  .transform(Number);
+export const zText = (max: number) =>
+  z.string().trim().max(max).nullish().transform((s) => s || null);
+export const zName = (max = 120) => z.string().trim().min(1, 'A name is required').max(max);
+
+export const audit = (db: Db, userId: number | null, action: string, detail: object = {}) =>
+  db.query('INSERT INTO audit_log (user_id, action, detail) VALUES ($1, $2, $3)', [userId, action, JSON.stringify(detail)]);
+
+/** Runs fn once per request id; a repeat gets the first response back. */
+export async function once<T>(db: Db, requestId: string, userId: number, fn: () => Promise<T>): Promise<T> {
+  const fresh = await one(db, 'INSERT INTO requests (id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id', [
+    requestId,
+    userId,
+  ]);
+  if (!fresh) {
+    const prev = await one(db, 'SELECT response FROM requests WHERE id = $1 AND user_id = $2', [requestId, userId]);
+    if (!prev) throw new HttpError(409, 'This request was already used');
+    return prev.response;
+  }
+  const result = await fn();
+  await db.query('UPDATE requests SET response = $2 WHERE id = $1', [requestId, JSON.stringify(result)]);
+  return result;
+}

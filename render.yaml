@@ -1,0 +1,22 @@
+# The API. Values marked "sync: false" are asked for in the Render dashboard.
+services:
+  - type: web
+    name: clinic-inventory-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev -w server
+    startCommand: npm start -w server
+    healthCheckPath: /api/health
+    buildFilter:
+      paths: [server/**, package.json, package-lock.json, render.yaml]
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: NODE_ENV, value: production }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: TIMEZONE, value: Asia/Kolkata }
+      - { key: DATABASE_URL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: CLOUDINARY_CLOUD_NAME, sync: false }
+      - { key: CLOUDINARY_API_KEY, sync: false }
+      - { key: CLOUDINARY_API_SECRET, sync: false }
