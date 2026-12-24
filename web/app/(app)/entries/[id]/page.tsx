@@ -31,7 +31,7 @@ function Entry() {
   ];
   const to = (href: string, label: string) => label && <Link href={href}>{label}</Link>;
   const facts: [string, ReactNode][] = [
-    ['Date', day(e.entry_date)], ['Product', e.material_id && to(`/products/${e.material_id}`, e.material)], ['Category', to(`/entries?category=${e.category_id}`, e.category)], ['Supplier', to(`/entries?supplier=${e.supplier_id}`, e.supplier)],
+    ['Date', day(e.entry_date)], ['Product', e.material_id && to(e.qty !== null ? `/products/${e.material_id}` : `/entries?material=${e.material_id}`, e.material)], ['Category', to(`/entries?category=${e.category_id}`, e.category)], ['Supplier', to(`/entries?supplier=${e.supplier_id}`, e.supplier)],
     [e.type === 'use' ? 'Used by' : 'Paid to', e.party && to(`/entries?q=${encodeURIComponent(e.party)}`, e.party)],
     ['Batch', e.batch_no], ['Expiry', e.expiry && day(e.expiry)], ['Bill number', e.reference],
     ['Payment mode', e.payment_mode && MODES[e.payment_mode as keyof typeof MODES]], ['Note', e.note], ['Entered by', <>{to(`/entries?by=${e.created_by}`, e.created_by_name)}, {dateTime(e.created_at)}</>],
@@ -40,13 +40,13 @@ function Entry() {
     <>
       <p><Link href="/entries">‹ All transactions</Link></p>
       <div className="head">
-        <div><span className="muted">#{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Bill unpaid' : bill.paid_on ? ` · Bill paid ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
-        {can[permission] && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse</button>}
+        <div><span className="muted">#{e.serial} · {kindOf(e)}{bill && (bill.due > 0 ? ' · Not paid back yet' : bill.paid_on ? ` · Paid back ${day(bill.paid_on)}` : '')}</span><h1>{nameOf(e)}</h1></div>
+        {can[permission] && e.type !== 'payment' && <button className="btn" onClick={() => { setDone(''); setAdjusting(true); }}><Icon name="undo" size={18} />Reverse / correct</button>}
       </div>
       {done && <p className="done" role="status">{done} saved.</p>}
       <section className="card"><h2>Calculation</h2>
         <Calculation entry={e} adjustments={adjustments} highlight={target} />
-        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, reverse it and add the right one.</p>
+        <p className="muted small">Saved transactions can't be edited or deleted. If something is wrong, add a reversal (−) or correction (+) under it.</p>
       </section>
       <div className="grid2">
         <section className="card"><h2>Details</h2>
@@ -55,10 +55,10 @@ function Entry() {
         <section className="card"><h2>Proof</h2>
           {proofs.length ? <div className="row">{proofs.map((p) => <figure key={p.id} style={{ margin: 0 }}><ProofThumb proof={{ id: p.id, mime: proofTypes[p.id] }} /><figcaption className="muted small">{p.label}</figcaption></figure>)}</div> : <p className="muted">No proof attached.</p>}
           {related.length > 0 && <><h2 style={{ marginTop: '1.2rem' }}>{bill ? 'On the same bill' : 'Saved together'}</h2><ul className="plain">{related.map((r: any) => <li key={r.id}><Link href={`/entries/${r.id}`}>#{r.serial} {r.material}</Link>{isPriced(e) && <span>{money(r.net_amount)}</span>}</li>)}</ul></>}
-          {bill && <p className="small" style={{ marginTop: '.8rem' }}><Link href={`/bills?status=${bill.due > 0 ? 'unpaid' : 'paid'}${e.supplier_id ? `&supplier=${e.supplier_id}` : ''}`}>Bill total {money(bill.amount)}{bill.due > 0 ? `, ${money(bill.due)} to pay` : ', paid'}</Link></p>}
+          {bill && <p className="small" style={{ marginTop: '.8rem' }}><Link href={`/bills?status=${bill.due > 0 ? 'unpaid' : 'paid'}&by=${e.created_by}`}>Bill total {money(bill.amount)}{bill.due > 0 ? `, ${money(bill.due)} to pay back to ${e.created_by_name}` : ', paid back'}</Link></p>}
         </section>
       </div>
-      {adjusting && <AdjustModal entry={e} pricedByUser={pricedByUser} onClose={() => setAdjusting(false)} onSaved={(l) => { setAdjusting(false); setDone(l); void reload(); }} />}
+      {adjusting && <AdjustModal entry={e} pricedByUser={pricedByUser} onClose={() => setAdjusting(false)} onSaved={(r) => { setAdjusting(false); setDone(r.label); void reload(); }} />}
     </>
   );
 }

@@ -2,16 +2,20 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
+import AdjustModal from '@/components/AdjustModal';
 import Calculation from '@/components/Calculation';
+import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { type Dates } from '@/components/DateFilter';
 import { EntryButtons } from '@/components/InventoryTabs';
-import Select, { toOptions } from '@/components/Select';
+import Icon from '@/components/Icon';
+import { categoryOptions } from '@/components/QuickAdd';
+import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
-const KEYS = ['q', 'type', 'reason', 'stocked', 'by', 'category', 'material', 'supplier', 'from', 'to'];
+const KEYS = ['q', 'type', 'reason', 'stocked', 'by', 'category', 'material', 'supplier', 'adjusted', 'proof', 'from', 'to'];
 
 export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
@@ -23,6 +27,7 @@ function Entries() {
   const params = useSearchParams();
   const { data: meta } = useApi('/meta');
   const [rows, setRows] = useState<any[] | null>(null);
+  const [facets, setFacets] = useState<Record<string, string[]> | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
@@ -40,6 +45,7 @@ function Entries() {
       const d = await api(`/entries?${filter}${after ? `&cursor=${after}` : ''}`);
       if (id !== run.current) return;
       setRows((r) => (after ? [...(r ?? []), ...d.items] : d.items));
+      if (d.facets) setFacets(d.facets);
       setCursor(d.nextCursor);
       setError('');
     } catch (e) {
@@ -63,6 +69,9 @@ function Entries() {
   }, [q]);
 
   const v = (k: string) => params.get(k) ?? '';
+  const kind = v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : v('type');
+  // Each dropdown lists only what matches the others.
+  const pick = (k: string, label: string, empty: string, options: any[]) => <Select label={label} empty={empty} value={v(k)} onChange={(x) => set(k, x)} options={within(options, facets?.[k], v(k))} />;
   const range = new URLSearchParams([['from', v('from')], ['to', v('to')]].filter(([, x]) => x)).toString();
   return (
     <>
@@ -71,16 +80,18 @@ function Entries() {
       </div>
       <div className="row filters">
         <input type="search" placeholder="Search #, product, supplier, note" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select label="Type" empty="All types" value={v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : v('type')} onChange={(x) => setAll({ type: x.startsWith('r') ? 'use' : x.startsWith('s') ? 'purchase' : x, reason: x.startsWith('r') ? x.slice(1) : '', stocked: x.startsWith('s') ? x.slice(1) : '' })}
-          options={[{ value: 'purchase', label: 'All expenses' }, { value: 's1', label: 'Products bought' }, { value: 's0', label: 'Other expenses' }, { value: 'use', label: 'All taken out' }, ...(meta?.reasons ?? []).map((r: any) => ({ value: `r${r.id}`, label: r.name, group: 'Taken out because' }))]} />
-        <Select label="Category" empty="All categories" value={v('category')} onChange={(x) => set('category', x)} options={toOptions(meta?.categories)} />
-        <Select label="Product" empty="All products" value={v('material')} onChange={(x) => set('material', x)} options={toOptions(meta?.materials)} />
-        <Select label="Supplier" empty="All suppliers" value={v('supplier')} onChange={(x) => set('supplier', x)} options={toOptions(meta?.suppliers)} />
+        <Select label="Type" empty="All types" value={kind} onChange={(x) => setAll({ type: x.startsWith('r') ? 'use' : x.startsWith('s') ? 'purchase' : x, reason: x.startsWith('r') ? x.slice(1) : '', stocked: x.startsWith('s') ? x.slice(1) : '' })}
+          options={within([{ value: 'purchase', label: 'All expenses' }, { value: 's1', label: 'Products bought' }, { value: 's0', label: 'Other expenses' }, { value: 'use', label: 'All taken out' }, ...(meta?.reasons ?? []).map((r: any) => ({ value: `r${r.id}`, label: r.name, group: 'Taken out because' }))], facets?.kind, kind)} />
+        {pick('category', 'Category', 'All categories', categoryOptions(meta?.categories))}
+        {pick('material', 'Product', 'All products', toOptions(meta?.materials))}
+        {pick('supplier', 'Supplier', 'All suppliers', toOptions(meta?.suppliers))}
+        {pick('by', 'Entered by', 'Everyone', toOptions(meta?.people))}
+        {pick('proof', 'Photo', 'Any photo', [{ value: '1', label: 'Photo attached' }, { value: '0', label: 'No photo' }])}
+        {pick('adjusted', 'Corrections', 'Any status', [{ value: '1', label: 'Corrected only' }])}
         <DateFilter key={cleared} value={{ from: v('from'), to: v('to') }} onChange={(d: Dates) => setAll(d)} />
-        {filter && <button className="link" onClick={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }}>Clear</button>}
+        <ClearFilters count={KEYS.filter((k) => v(k) && !['from', 'to', 'type'].includes(k)).length + Number(Boolean(v('type') && !v('reason') && !v('stocked'))) + Number(Boolean(v('from') || v('to')))} onClear={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }} />
       </div>
       <Alert>{error}</Alert>
-      {v('by') && rows?.[0] && <p className="muted small">Only transactions by {rows[0].created_by_name}.</p>}
       <div className="card table-wrap">
         {!rows ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <table>
@@ -94,9 +105,18 @@ function Entries() {
   );
 }
 
-function Row({ e }: { e: any }) {
+/** A transaction; its reversals and corrections are sub-entries that open under it. */
+function Row({ e: first }: { e: any }) {
+  const { can } = useSession();
+  const [e, setE] = useState(first);
   const [open, setOpen] = useState(false);
-  const { data, error } = useApi(open ? `/entries/${e.id}` : null);
+  const [adjusting, setAdjusting] = useState(false);
+  const { data, error } = useApi(open ? `/entries/${e.id}?n=${e.adj_count}` : null);
+  const change = isPriced(e) && e.net_amount !== e.amount ? e.net_amount - e.amount : 0;
+  const moved = e.net_qty !== null ? e.net_qty - e.qty : 0;
+  const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
+  const changed = change ? signed(change, money(Math.abs(change))) : moved ? signed(moved, `${num(Math.abs(moved))} ${e.unit}`) : 'no net change';
+  const may = e.type === 'use' ? can.use : e.type === 'purchase' ? can.purchase : can.admin;
   const out = e.type === 'use' ? '−' : e.net_qty !== null ? '+' : '';
   return (
     <Fragment>
@@ -104,10 +124,14 @@ function Row({ e }: { e: any }) {
         <td className="hide-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link></td>
         <td className="nowrap hide-s">{day(e.entry_date)}</td>
         <td>
-          <Link href={e.material_id ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <Link href={e.reason_id ? `/entries?type=use&reason=${e.reason_id}` : `/entries?type=purchase&stocked=${e.material_id ? 1 : 0}`} className={`tag ${e.type !== 'use' ? (e.material_id ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</Link>
+          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries?material=${e.material_id}`}>{nameOf(e)}</Link> <Link href={e.reason_id ? `/entries?type=use&reason=${e.reason_id}` : `/entries?type=purchase&stocked=${e.qty !== null ? 1 : 0}`} className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</Link>
           <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`}</div>
-          <div className="muted small">{e.supplier && <><Link href={`/entries?supplier=${e.supplier_id}`}>{e.supplier}</Link> · </>}{e.party && <><Link href={`/entries?q=${encodeURIComponent(e.party)}`}>{e.party}</Link> · </>}{e.item && <><Link href={`/entries?category=${e.category_id}`}>{e.category}</Link> · </>}{e.batch_no && `Batch ${e.batch_no} · `}<Link href={`/entries?by=${e.created_by}`}>{e.created_by_name}</Link>{e.proof_id && <> · <a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
-          {e.adj_count > 0 && <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}>↺ {e.adj_count} {e.adj_count > 1 ? 'reversals' : 'reversal'} {open ? '▴' : '▾'}</button>}
+          <div className="muted small">{e.supplier && <><Link href={`/entries?supplier=${e.supplier_id}`}>{e.supplier}</Link> · </>}{e.party && <><Link href={`/entries?q=${encodeURIComponent(e.party)}`}>{e.party}</Link> · </>}{e.qty === null && <><Link href={`/entries?category=${e.category_id}`}>{e.category}</Link> · </>}{e.batch_no && `Batch ${e.batch_no} · `}<Link href={`/entries?by=${e.created_by}`}>{e.created_by_name}</Link>{e.proof_id && <> · <a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
+          {(e.adj_count > 0 || may) && <div className="row-acts">
+            {e.adj_count > 0 && <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="undo" size={14} /><b>{changed}</b> {e.adj_count} {e.adj_count > 1 ? 'corrections' : 'correction'} {open ? '▴' : '▾'}</button>}
+            {may && <button className="link small" onClick={() => setAdjusting(true)}>Reverse / correct</button>}
+          </div>}
+          {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={({ label, ...net }) => { setE({ ...e, ...net }); setAdjusting(false); setOpen(true); }} />}
         </td>
         <td className="r hide-s">{e.net_qty !== null && <>{out}{num(e.net_qty)} {e.unit}{e.net_qty !== e.qty && <s>{num(e.qty)}</s>}</>}</td>
         <td className="r">{isPriced(e) && <>{money(e.net_amount)}{e.net_amount !== e.amount && <s>{money(e.amount)}</s>}</>}</td>
@@ -115,6 +139,7 @@ function Row({ e }: { e: any }) {
       {open && (
         <tr className="sub"><td colSpan={5}>
           {error ? <Alert>{error}</Alert> : !data ? 'Loading…' : <Calculation entry={data.entry} adjustments={data.adjustments} />}
+          <Link className="small" href={`/entries/${e.id}`}>Full details</Link>
         </td></tr>
       )}
     </Fragment>
