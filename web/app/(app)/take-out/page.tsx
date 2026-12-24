@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import Icon from '@/components/Icon';
 import QuickAdd from '@/components/QuickAdd';
-import Select from '@/components/Select';
+import Select, { toOptions } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, RequiredNote, Star, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { day, num, toQty, uuid } from '@/lib/format';
@@ -32,7 +32,8 @@ function Use() {
 }
 
 function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta: () => Promise<void>; product: string; onSaved: (e: any[]) => void }) {
-  const [f, setF] = useState({ date: meta.today as string, materialId: product, qty: '', reasonId: String(meta.reasons.find((r: any) => r.active)?.id ?? ''), lotId: '', party: '', note: '' });
+  const [f, setF] = useState({ date: meta.today as string, materialId: product, qty: '', reasonId: String(meta.reasons.find((r: any) => r.active)?.id ?? '') , note: '' });
+  const [category, setCategory] = useState(String(meta.materials.find((x: any) => String(x.id) === product)?.category_id ?? ''));
   const [adding, setAdding] = useState(false);
   const [proof, setProof] = useState<Proof | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -40,24 +41,24 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [requestId] = useState(uuid);
-  const set = (patch: Partial<typeof f>) => setF((o) => ({ ...o, ...patch }));
+  const set = (patch: Partial<typeof f>) => { setError(''); setF((o) => ({ ...o, ...patch })); };
   const { data: lots, loading } = useApi<any[]>(f.materialId ? `/stock/${f.materialId}/lots` : null);
   const m = meta.materials.find((x: any) => String(x.id) === f.materialId);
   const reason = meta.reasons.find((r: any) => String(r.id) === f.reasonId);
   const usable = (loading ? [] : lots ?? []).filter((l) => l.received <= f.date && (reason?.allow_expired || !l.expiry || l.expiry >= f.date));
-  const available = usable.filter((l) => !f.lotId || String(l.id) === f.lotId).reduce((s, l) => s + l.on_hand, 0);
+  const available = usable.reduce((s, l) => s + l.on_hand, 0);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const q = toQty(f.qty);
-    const msg = !f.materialId ? 'Choose a product' : !q ? 'Enter a valid quantity' : !f.reasonId ? 'Choose what happened to it' : q > available ? `Only ${num(available)} ${m.unit} available` : '';
+    const msg = !category ? 'Choose a category' : !f.materialId ? 'Choose a product' : !q ? 'Enter a quantity greater than 0' : !f.date ? 'Choose a date' : !f.reasonId ? 'Choose what happened to it' : q > available ? `Only ${num(available)} ${m.unit} available` : '';
     setError(msg);
     if (!msg) setReview(true);
   }
   async function save() {
     setBusy(true);
     try {
-      onSaved((await api('/entries', { body: { type: 'use', requestId, proofId: proof?.id, ...f, lotId: f.lotId || null } })).entries);
+      onSaved((await api('/entries', { body: { type: 'use', requestId, proofId: proof?.id, ...f } })).entries);
     } catch (e) {
       setError((e as Error).message);
       setReview(false);
@@ -74,10 +75,10 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
         <div>
           <section className="card step"><h2><span className="step-no">1</span>What are you taking?</h2>
             <div className="cols">
-              <Field label="Product" required><Select what="product" placeholder="Search a product" value={f.materialId} onChange={(v) => set({ materialId: v, lotId: '', qty: '' })} options={meta.materials.map((x: any) => ({ value: String(x.id), label: x.name, note: meta.categories.find((c: any) => c.id === x.category_id)?.name }))} /></Field>
-              <Field label="Date" required><input type="date" max={meta.today} value={f.date} onChange={(e) => set({ date: e.target.value, lotId: '' })} /></Field>
+              <Field label="Category" required><Select what="category" placeholder="Choose a category" value={category} onChange={(v) => { if (v !== category) { setCategory(v); set({ materialId: '', qty: '' }); } }} options={toOptions(meta.categories.filter((c: any) => c.stocked && meta.materials.some((x: any) => x.category_id === c.id)))} /></Field>
+              <Field label="Product" required><Select what="product" disabled={!category} placeholder={category ? 'Choose a product' : 'Choose a category first'} value={f.materialId} onChange={(v) => set({ materialId: v, qty: '' })} options={toOptions(meta.materials.filter((x: any) => String(x.category_id) === category))} /></Field>
             </div>
-            <div className="field"><span className="label" id="qty-label">Quantity{m && ` (${m.unit})`}<Star /></span>
+            <div className="field"><span className="label" id="qty-label">Quantity{m && ` (${m.unit})`}<Star /> {m && !loading && <span className="muted">up to {num(available)}</span>}</span>
               <div className="stepper"><button type="button" className="btn" aria-label="One less" disabled={!m || taking <= 0} onClick={() => step(-1)}>−</button>
                 <input className="big" aria-labelledby="qty-label" inputMode="decimal" placeholder="0" value={f.qty} onChange={(e) => set({ qty: e.target.value })} />
                 <button type="button" className="btn" aria-label="One more" disabled={!m || taking >= available} onClick={() => step(1)}>+</button></div>
@@ -85,16 +86,14 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
           </section>
           <section className="card step"><h2><span className="step-no">2</span>Why?<Star /></h2>
             <div className="chips field" role="group" aria-label="Reason">
-              {meta.reasons.filter((r: any) => r.active).map((r: any) => <button type="button" key={r.id} className="chip" aria-pressed={f.reasonId === String(r.id)} onClick={() => set({ reasonId: String(r.id), lotId: '' })}>{r.name}</button>)}
+              {meta.reasons.filter((r: any) => r.active).map((r: any) => <button type="button" key={r.id} className="chip" aria-pressed={f.reasonId === String(r.id)} onClick={() => set({ reasonId: String(r.id) })}>{r.name}</button>)}
               <button type="button" className="chip dashed" onClick={() => setAdding(true)}><Icon name="plus" size={16} />New reason</button>
             </div>
             <div className="cols">
-              <Field label="Who is it for?"><input list="parties" maxLength={80} placeholder="e.g. OPD, Ward, Dr. room" value={f.party} onChange={(e) => set({ party: e.target.value })} /></Field>
-              <Field label="Batch"><Select what="batch" disabled={!m} empty="Automatic: earliest expiry first" value={f.lotId} onChange={(v) => set({ lotId: v })} options={usable.map((l) => ({ value: String(l.id), label: l.batch_no || `#${l.serial}`, note: `${num(l.on_hand)} left${l.expiry ? ` · expires ${day(l.expiry)}` : ''}` }))} /></Field>
+              <Field label="Date" required><input type="date" max={meta.today} value={f.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+              <Field label="Note" hint="optional"><input maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></Field>
             </div>
-            <datalist id="parties">{meta.parties.map((p: string) => <option key={p} value={p} />)}</datalist>
-            <Field label="Notes"><textarea rows={2} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></Field>
-            <ProofInput label="Photo" value={proof} onChange={setProof} onBusy={setUploading} />
+            <ProofInput label="Proof" value={proof} onChange={setProof} onBusy={setUploading} />
           </section>
         </div>
         <aside className="summary out">
@@ -108,16 +107,16 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
           <RequiredNote />
         </aside>
       </form>
-      {adding && <QuickAdd kind="reason" meta={meta} onClose={() => setAdding(false)} onSaved={async (r) => { await reloadMeta(); set({ reasonId: String(r.id), lotId: '' }); setAdding(false); }} />}
+      {adding && <QuickAdd kind="reason" meta={meta} onClose={() => setAdding(false)} onSaved={async (r) => { await reloadMeta(); set({ reasonId: String(r.id) }); setAdding(false); }} />}
       {review && (
         <Modal title="Check before saving" onClose={() => !busy && setReview(false)}>
           <div className="calc">
             <div><span>In stock now</span><span>{num((lots ?? []).reduce((s, l) => s + l.on_hand, 0))} {m.unit}</span></div>
-            <div><span>{m.name}: {reason.name}{f.party && `, ${f.party}`}</span><span>−{f.qty} {m.unit}</span></div>
+            <div><span>{m.name}: {reason.name}</span><span>−{f.qty} {m.unit}</span></div>
             <div className="total"><span>Left in stock</span><span>{num((lots ?? []).reduce((s, l) => s + l.on_hand, 0) - toQty(f.qty)!)} {m.unit}</span></div>
           </div>
           <p className="muted small">{day(f.date)}</p>
-          <p className="note">Once saved, this can't be edited. A mistake can only be reversed, and the admin is told.</p>
+          <p className="note">Once saved, this can't be edited. A mistake is fixed with a reversal or correction under it, and the admin is told.</p>
           <div className="actions"><button type="button" className="btn" disabled={busy} onClick={() => setReview(false)}>Back</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Confirm and save'}</button></div>
         </Modal>
       )}

@@ -6,7 +6,7 @@ import { Alert, Field, Modal } from './ui';
 
 export type FieldDef = {
   name: string; label: string; hint?: string; type?: 'text' | 'password' | 'select' | 'check' | 'area';
-  options?: [string | number, string][]; required?: boolean; default?: unknown; max?: number;
+  options?: [string | number, string, string?][]; required?: boolean; default?: unknown; max?: number; /** Shown only when this is true for what is filled in so far. */ when?: (v: Record<string, any>) => boolean;
 };
 
 /** A small add/edit form in a dialog, driven by a list of fields. */
@@ -19,12 +19,13 @@ export default function RecordForm({ title, path, method, fields, record, onClos
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const missing = fields.find((f) => f.required && !String(v[f.name]).trim());
+    const shown = fields.filter((f) => !f.when || f.when(v));
+    const missing = shown.find((f) => f.required && !String(v[f.name]).trim());
     if (missing) return setError(`${missing.label} is required`);
     setBusy(true);
     try {
       // A blank password on an edit means "keep the current one".
-      const body = Object.fromEntries(Object.entries(v).filter(([k, x]) => !(k === 'password' && x === '')));
+      const body = Object.fromEntries(Object.entries(v).filter(([k, x]) => shown.some((f) => f.name === k) && !(k === 'password' && x === '')));
       onSaved(await api(path, { method, body: toBody(body) }));
     } catch (err) {
       setError((err as Error).message);
@@ -35,11 +36,11 @@ export default function RecordForm({ title, path, method, fields, record, onClos
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} noValidate>
-        {fields.map((f) => f.type === 'check' ? (
+        {fields.filter((f) => !f.when || f.when(v)).map((f) => f.type === 'check' ? (
           <label className="check" key={f.name}><input type="checkbox" checked={v[f.name]} onChange={(e) => set(f.name, e.target.checked)} />{f.label}</label>
         ) : (
           <Field key={f.name} label={f.label} hint={f.hint} required={f.required}>
-            {f.type === 'select' ? <Select what={f.label.toLowerCase()} value={v[f.name]} onChange={(x) => set(f.name, x)} options={f.options!.map(([value, label]) => ({ value: String(value), label }))} />
+            {f.type === 'select' ? <Select what={f.label.toLowerCase()} value={v[f.name]} onChange={(x) => set(f.name, x)} options={f.options!.map(([value, label, group]) => ({ value: String(value), label, group }))} />
               : f.type === 'area' ? <textarea rows={2} maxLength={f.max} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
               : <input type={f.type ?? 'text'} maxLength={f.max} autoComplete={f.type === 'password' ? 'new-password' : 'off'} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />}
           </Field>

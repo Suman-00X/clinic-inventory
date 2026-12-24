@@ -60,7 +60,7 @@ export function ProofInput({ value, onChange, onBusy, required, label = 'Proof' 
   }
   return (
     <div className="field">
-      <span className="label">{label}{required && <Star />} <span className="muted">photo or PDF, up to 4 MB</span></span>
+      <span className="label">{label}{required && <Star />} <span className="muted">{required ? '' : 'optional, '}photo or PDF up to 4 MB</span></span>
       {value ? (
         <div className="proof-row">
           <ProofThumb proof={value} />
