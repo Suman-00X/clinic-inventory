@@ -5,10 +5,11 @@ import { useEffect } from 'react';
 import BackLink from '@/components/BackLink';
 import { PriceChart } from '@/components/charts';
 import { EntryButtons } from '@/components/InventoryTabs';
+import Qty from '@/components/Qty';
 import Loading from '@/components/Loader';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
-import { day, money, num } from '@/lib/format';
+import { cash, day, money, num } from '@/lib/format';
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
@@ -40,14 +41,15 @@ export default function ProductPage() {
       {history.length > 0 && (
         <section className="card table-wrap"><h2>Purchases</h2>
           <table>
-            <thead><tr><th>Date</th><th className="hide-s">Supplier</th><th className="r">Quantity</th><th className="r">Per {p.unit}</th><th className="r hide-s">Total</th></tr></thead>
+            <thead><tr><th>Date</th><th className="hide-s">Supplier</th><th className="q">Quantity</th><th className="r">Per {p.unit}</th><th className="hide-s">Change</th><th className="r hide-s">Total</th></tr></thead>
             <tbody>{[...history].reverse().map((h: any) => (
               <tr key={h.id}>
                 <td><Link href={`/entries/${h.id}`}>{day(h.day)}</Link><div className="show-s small">{h.supplier}</div></td>
                 <td className="hide-s">{h.supplier}</td>
-                <td className="r">{num(h.qty)}</td>
-                <td className="r">{money(h.price)}{h.previous !== null && h.price !== h.previous && <div><span className={`tag ${h.price > h.previous ? 'b' : 'g'}`}>{h.price > h.previous ? '▲' : '▼'} {money(Math.abs(h.price - h.previous))}</span></div>}</td>
-                <td className="r hide-s">{money(h.amount)}</td>
+                <td className="q"><Qty n={h.qty} unit={p.unit} /></td>
+                <td className="r">{cash(h.price)}</td>
+                <td className="hide-s">{h.previous !== null && h.price !== h.previous && <span className={`tag ${h.price > h.previous ? 'b' : 'g'}`}>{h.price > h.previous ? '▲' : '▼'} {money(Math.abs(h.price - h.previous))}</span>}</td>
+                <td className="r hide-s">{cash(h.amount)}</td>
               </tr>
             ))}</tbody>
           </table>

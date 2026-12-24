@@ -9,25 +9,8 @@ export class ApiError extends Error {
   }
 }
 
-/* How many requests are running, for the loader. The alert count refreshes quietly in the background. */
-let running = 0;
-const listeners = new Set<() => void>();
-const track = (n: number) => { running += n; listeners.forEach((l) => l()); };
-export const isLoading = () => running > 0;
-export const onLoading = (l: () => void) => { listeners.add(l); return () => void listeners.delete(l); };
-
-export async function api<T = any>(path: string, opts: Options = {}): Promise<T> {
-  if (path === '/alerts/count') return request<T>(path, opts);
-  track(1);
-  try {
-    return await request<T>(path, opts);
-  } finally {
-    track(-1);
-  }
-}
-
 type Options = { method?: string; body?: unknown; form?: FormData };
-async function request<T = any>(path: string, opts: Options): Promise<T> {
+export async function api<T = any>(path: string, opts: Options = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {

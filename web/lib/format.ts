@@ -33,6 +33,8 @@ export const compact = (paise: number) => {
   const f = (n: number, s: string) => `₹${Number(n.toFixed(1))}${s}`;
   return r >= 1e7 ? f(r / 1e7, 'Cr') : r >= 1e5 ? f(r / 1e5, 'L') : r >= 1e4 ? f(r / 1e3, 'K') : `₹${r.toLocaleString('en-IN')}`;
 };
+/** For columns: always two decimals, so the digits line up. */
+export const cash = (paise: number) => `${paise < 0 ? '−' : ''}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const num = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 3 });
 export const day = (s: string) =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(s));

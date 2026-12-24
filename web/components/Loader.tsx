@@ -1,20 +1,13 @@
-'use client';
-import { useSyncExternalStore } from 'react';
-import { isLoading, onLoading } from '@/lib/api';
+import type { ReactNode } from 'react';
 
-/** The circle at the top left, beside the welcome line. It shows and turns while anything is loading or saving. */
-export function LoaderRing() {
-  const busy = useSyncExternalStore(onLoading, isLoading, () => true);
-  return (
-    <span className={`ring ${busy ? 'is-busy' : ''}`}>
-      <span className="sr" role="status">{busy ? 'Loading' : ''}</span>
-    </span>
-  );
+const Spinner = () => <span className="spinner" role="status"><span className="sr">Loading</span></span>;
+
+/** Fills the space where content will appear, with the spinner in its middle. */
+export default function Loading({ rows = false }: { rows?: boolean }) {
+  return <div className={`loading ${rows ? 'rows' : ''}`}><Spinner /></div>;
 }
 
-/** Soft shapes where the content will appear: a whole page, or only the rows of a list. */
-export default function Loading({ rows = false }: { rows?: boolean }) {
-  return rows ? <div className="skeleton rows" aria-hidden="true"><i /><i /><i /><i /><i /></div> : (
-    <div className="skeleton" aria-hidden="true"><i className="sk-title" /><div className="sk-cards"><i /><i /><i /><i /></div><i className="sk-body" /></div>
-  );
+/** Keeps the last content in view, faded, with the spinner over it while newer content loads. */
+export function LoadBox({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return <div className="load-box" aria-busy={busy}><div className="load-body">{children}</div>{busy && <div className="load-over"><Spinner /></div>}</div>;
 }

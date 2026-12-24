@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/Icon';
-import { LoaderRing } from '@/components/Loader';
 import { Alert, Field, Modal } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useTrail } from '@/lib/back';
@@ -35,7 +34,6 @@ function Side() {
           <Link href="/">Welcome <b>{user.name}</b> <span className="muted">({user.role})</span></Link>
           {hospital ? <span className="org">for <b>{hospital}</b></span> : can.admin && <Link className="org small" href="/settings?tab=organisation">+ Add organisation name</Link>}
         </div>
-        <LoaderRing />
       </div>
       <nav aria-label="Main">{links.map(([h, l, icon, also]) => (
         <Link key={h} href={h} aria-current={under(h) || also.some(under) ? 'page' : undefined}>

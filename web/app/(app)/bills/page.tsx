@@ -6,12 +6,12 @@ import ClearFilters from '@/components/ClearFilters';
 import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import { categoryOptions } from '@/components/QuickAdd';
-import Loading from '@/components/Loader';
+import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
-import { MODES, day, money } from '@/lib/format';
+import { MODES, cash, day, money } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 export default function BillsPage() {
@@ -33,10 +33,12 @@ function Bills() {
   const [undo, setUndo] = useState<any>(null);
   const [cleared, setCleared] = useState(0);
   const run = useRef(0);
+  const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['by', by], ['category', category], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
 
   async function load(cursor?: string) {
     const id = ++run.current;
+    setLoading(!cursor);
     try {
       const next = await api(`/bills?${query}${cursor ? `&cursor=${cursor}` : ''}`);
       if (id !== run.current) return;
@@ -44,6 +46,8 @@ function Bills() {
       setError('');
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
+    } finally {
+      if (id === run.current) setLoading(false);
     }
   }
   useEffect(() => { void load(); }, [query]);
@@ -69,16 +73,17 @@ function Bills() {
           </section>
         ))}</div>
       )}
-      <div className="card table-wrap">
+      <LoadBox busy={loading}><div className="card table-wrap">
         {!d.items.length ? <p className="muted">{status === 'unpaid' ? 'Nothing to pay back.' : 'No bills match.'}</p> : (
           <table>
-            <thead><tr><th>Paid by</th><th className="hide-s">Items</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
+            <thead><tr><th className="hide-s">Bill</th><th className="hide-s">Date</th><th className="lead">Paid by</th><th className="hide-s">Items</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
             <tbody>{d.items.map((b: any) => (
               <tr key={b.id}>
-                <td><b>{b.by}</b><div className="small"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link> · {day(b.bill_date)}</div>
-                  {b.supplier && <div className="small muted">from {b.supplier}</div>}<div className="show-s small"><Items lines={b.lines} /></div></td>
-                <td className="hide-s"><Items lines={b.lines} /></td>
-                <td className="r">{money(b.amount)}{b.paid_amount > 0 && b.due > 0 && <div className="small muted">{money(b.due)} left</div>}</td>
+                <td className="hide-s"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link></td><td className="hide-s nowrap">{day(b.bill_date)}</td>
+                <td className="lead"><b>{b.by}</b><div className="small show-s"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link> · {day(b.bill_date)}</div>
+                  {b.supplier && <div className="small muted show-s">from {b.supplier}</div>}<div className="show-s small"><Items lines={b.lines} /></div></td>
+                <td className="hide-s"><Items lines={b.lines} />{b.supplier && <div className="small muted">{b.supplier}</div>}</td>
+                <td className="r">{cash(b.amount)}{b.paid_amount > 0 && b.due > 0 && <div className="small muted">{money(b.due)} left</div>}</td>
                 <td className="r wrap">
                   {b.due > 0 ? <>{can.admin ? <button className="btn small" onClick={() => setPaying({ url: `/bills/${b.id}/paid`, to: b.by, due: b.due, first: b.bill_date, what: `#${b.serial} · ${day(b.bill_date)}` })}>Mark paid</button> : <span className="tag w">{b.paid_amount ? 'Part paid back' : 'Not paid back'}</span>}</> : !b.paid_on ? <span className="tag">Nothing due</span> : <>
                     <span className="tag g">✓ Paid back</span><div className="small muted">{day(b.paid_on)}{b.paid_mode && ` · ${MODES[b.paid_mode as keyof typeof MODES]}`}</div>
@@ -90,7 +95,7 @@ function Bills() {
           </table>
         )}
         {d.nextCursor && <div className="actions"><button className="btn" onClick={() => load(d.nextCursor)}>Load more</button></div>}
-      </div>
+      </div></LoadBox>
       {paying && <PayModal pay={paying} today={d.today} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); void load(); }} />}
       {undo && <UndoModal bill={undo} onClose={() => setUndo(null)} onSaved={() => { setUndo(null); void load(); }} />}
     </>

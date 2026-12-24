@@ -189,14 +189,6 @@ input.big:not([type='checkbox']):not([type='file']) { font-size: 1.35rem; font-w
 .owed { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: .8rem; margin-bottom: 1rem; } .owed .card { margin: 0; display: flex; flex-direction: column; gap: .7rem; } .owed .is-on { border-color: var(--brand); background: var(--brand-soft); }
 .owed-who { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; } .owed-who > * { display: block; } .owed-who strong { font-size: 1.4rem; } .owed-who small { color: var(--muted); } .owed-who:hover span { text-decoration: underline; } .owed .btn { align-self: start; }
 
-/* ---------- Loading: the ring at the top left, and shapes where content will appear ---------- */
-.ring { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--brand); border-right-color: var(--brand); opacity: 0; transition: opacity .25s; animation: turn .8s linear infinite paused; } .ring.is-busy { opacity: 1; animation-play-state: running; }
-@keyframes turn { to { transform: rotate(1turn); } }
-.skeleton { animation: appear .2s .12s both; } .skeleton i { display: block; border-radius: 12px; background: linear-gradient(90deg, var(--line) 25%, var(--surface) 50%, var(--line) 75%) 0 0 / 300% 100%; animation: shine 1.4s ease-in-out infinite; opacity: .7; }
-.sk-title { width: min(220px, 60%); height: 32px; margin-bottom: 1.2rem; } .sk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1rem; } .sk-cards i { height: 96px; } .sk-body { height: 300px; } .skeleton.rows i { height: 40px; margin: .7rem 0; border-radius: 8px; }
-@keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } } @keyframes appear { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ring { animation-duration: 3s; } .skeleton i { animation: none; } }
-
 /* ---------- Back ---------- */
 .back { font: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: .6rem; margin: 0 0 .8rem; padding: 0 .8rem 0 0; min-height: 44px; border: 0; background: none; color: var(--brand); cursor: pointer; border-radius: 22px; } .back-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); transition: transform .15s; } .back:hover .back-icon { border-color: var(--brand); transform: translateX(-3px); }
 
@@ -264,3 +256,36 @@ th, td { padding-block: .45rem; } td { vertical-align: middle; } thead th { padd
 }
 @media (max-width: 480px) { .to-pay { gap: .6rem; padding: .5rem .6rem .5rem .8rem; line-height: 1.3; } .to-pay strong { font-size: 1.15rem; } .to-pay .btn { padding-inline: .7rem; } .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; margin-inline: 0; padding: 0; } .chips .chip { flex-direction: column; justify-content: center; gap: 0; padding: .35rem .1rem; border-radius: 10px; font-size: .8rem; line-height: 1.35; white-space: nowrap; } }
 @media (max-width: 380px) { .kpi-top a { white-space: normal; } .last-act .btn { padding-inline: .35rem; font-size: .82rem; } }
+
+/* ---------- Loading: a spinner in the middle of what is loading ---------- */
+.spinner { width: 38px; height: 38px; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--brand) 18%, transparent); border-top-color: var(--brand); animation: turn .8s linear infinite; } @keyframes turn { to { transform: rotate(1turn); } } @keyframes appear { from { opacity: 0; } }
+.loading { display: grid; place-items: center; min-height: 70vh; animation: appear .2s .1s both; } .loading.rows { min-height: 220px; } .sub .loading.rows { min-height: 90px; }
+.load-box { position: relative; } .load-body { transition: opacity .15s; } .load-box[aria-busy='true'] > .load-body { opacity: .4; pointer-events: none; } .load-over { position: absolute; inset: 0; z-index: 3; display: grid; justify-items: center; align-items: center; max-height: 75vh; min-height: 80px; animation: appear .2s .1s both; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* ---------- Tables ---------- */
+.card.table-wrap { padding: 0; border-radius: 14px; } .table-wrap > :not(table, dialog, .load-box) { margin: .85rem 1.1rem; }
+.table-wrap th { padding: .7rem .75rem; background: color-mix(in srgb, var(--bg) 75%, var(--surface)); color: var(--muted); font-size: .8rem; font-weight: 600; border-bottom: 1px solid var(--line); vertical-align: middle; } .table-wrap thead th { padding-top: .7rem; }
+.table-wrap td { padding: .7rem .75rem; vertical-align: middle; } .table-wrap :is(th, td):first-child { padding-left: 1.1rem; } .table-wrap :is(th, td):last-child { padding-right: 1.1rem; }
+a.kpi { color: inherit; text-decoration: none; } .table-wrap tr:not(.sub) > td { height: 3.1rem; } .table-wrap .stack td { height: auto; }
+.table-wrap tbody tr:not(.sub) { transition: background .12s; } .table-wrap tbody tr:not(.sub):hover { background: color-mix(in srgb, var(--brand-soft) 45%, var(--surface)); }
+.table-wrap td a { text-decoration: none; } .table-wrap td a:hover { text-decoration: underline; } .table-wrap .name { font-weight: 600; } .table-wrap td.r, .table-wrap th.r { text-align: right; font-variant-numeric: tabular-nums; } .table-wrap .sub > td { background: var(--bg); padding: .6rem 1.1rem .8rem; }
+.table-wrap .tag { font-weight: 600; padding: .15rem .6rem; } .hide-m { white-space: nowrap; } .show-s.in { display: none; }
+/* Quantities: digits end on one line, units start on the next. The heading ends with the digits. */
+.table-wrap .q { --unit: 3.7rem; text-align: right; white-space: nowrap; } .table-wrap th.q { padding-right: calc(.75rem + var(--unit) + .35rem); } .qty { display: inline-grid; grid-template-columns: auto var(--unit); column-gap: .35rem; font-variant-numeric: tabular-nums; } .qty > span { font-weight: 600; } .qty i { font-style: normal; text-align: left; color: var(--muted); } .qty s { grid-column: 1; }
+.expiry { font: inherit; display: inline-flex; align-items: center; gap: .35rem; min-height: 32px; padding: 0 .55rem; margin-left: -.55rem; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; } .expiry.bad { color: var(--bad); } .expiry:hover { background: var(--brand-soft); } .expiry .icon { color: var(--muted); transition: transform .15s; } .expiry[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.acts { white-space: nowrap; } .acts .link + .link { margin-left: .9rem; } .cat, .chip, .picked { touch-action: manipulation; } .picked { user-select: none; }
+@media (min-width: 901px) { .card.table-wrap { overflow: clip; } .table-wrap thead th { position: sticky; top: 0; z-index: 2; } }
+@media (max-width: 1100px) { .hide-m { display: none; } }
+@media (max-width: 720px) {
+  .table-wrap th, .table-wrap td { padding: .6rem .4rem; } .table-wrap :is(th, td):first-child { padding-left: .85rem; } .table-wrap :is(th, td):last-child { padding-right: .85rem; } .table-wrap .sub > td { padding: .5rem .85rem .7rem; } .show-s.in { display: inline; }
+  .table-wrap .q { --unit: auto; } .table-wrap th.q { padding-right: .4rem; } .qty { grid-template-columns: auto auto; } .table-wrap > :not(table, dialog, .load-box) { margin: .75rem .85rem; }
+  .table-wrap .lead { padding-left: .85rem; } .load-over { max-height: 45vh; }
+  .table-wrap .stack tr { padding: .6rem .85rem; } .table-wrap .stack td { padding: .05rem 0 !important; }
+}
+.who-when { grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr)); gap: .75rem 1.25rem; }
+@media (max-width: 385px) {
+  .qty { grid-template-columns: auto; } .qty i { text-align: right; font-size: .85em; line-height: 1.1; } .expiry { gap: .15rem; padding-inline: .2rem; margin-left: -.2rem; } .wrap .btn { padding-inline: .3rem; font-size: .82rem; }
+  .table-wrap th, .table-wrap td { padding-inline: .25rem; } .table-wrap :is(th, td):first-child, .table-wrap .lead { padding-left: .6rem; } .table-wrap :is(th, td):last-child { padding-right: .6rem; } .table-wrap th.q { padding-right: .25rem; }
+}
+@media (max-width: 340px) { .table-wrap table { font-size: .84rem; } .table-wrap th { font-size: .74rem; } }

@@ -6,12 +6,14 @@ import ClearFilters from '@/components/ClearFilters';
 import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import InventoryTabs from '@/components/InventoryTabs';
-import Loading from '@/components/Loader';
+import Icon from '@/components/Icon';
+import Qty from '@/components/Qty';
+import Loading, { LoadBox } from '@/components/Loader';
 import Select, { facets, toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
-import { day, money, num } from '@/lib/format';
+import { cash, day, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 export default function StockPage() {
@@ -22,7 +24,7 @@ function Stock() {
   const { can } = useSession();
   const [dates, setDates] = useKept('stock.dates', NO_DATES);
   const range = dateQuery(dates);
-  const { data, error } = useApi<any[]>(`/stock${range}`);
+  const { data, error, loading } = useApi<any[]>(`/stock${range}`);
   const { data: meta } = useApi('/meta');
   const [q, setQ] = useKept('stock.q', '');
   const [cat, setCat] = useKept('stock.cat', '');
@@ -50,33 +52,37 @@ function Stock() {
         <ClearFilters count={[q, cat, status, range].filter(Boolean).length} onClear={() => { setQ(''); setCat(''); setStatus(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
       </Filters>
       <Alert>{error}</Alert>
-      <div className="card table-wrap">
+      <LoadBox busy={loading}><div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No products match.' : 'Nothing here yet.'}</p> : (
           <table>
-            <thead><tr><th>Product</th>{range && <><th className="r hide-s">In</th><th className="r hide-s">Out</th></>}<th className="r">In stock</th><th className="r hide-s">Value</th><th className="hide-s">Next expiry</th><th /></tr></thead>
-            <tbody>{rows.map((m) => (
-              <Fragment key={m.id}>
-                <tr>
-                  <td><Link href={`/products/${m.id}`}>{m.name}</Link> {isLow(m) && <span className="tag b">⚠ Low</span>} {!m.active && <span className="tag">Inactive</span>}<div className="small muted">{m.category}</div>{range && <div className="small show-s">In {num(m.moved_in)} · Out {num(m.moved_out)}</div>}</td>
-                  {range && <><td className="r hide-s">{num(m.moved_in)}</td><td className="r hide-s">{num(m.moved_out)}</td></>}
-                  <td className="r">{num(m.on_hand)} {m.unit}{m.expired > 0 && <div className="bad small">{num(m.expired)} expired</div>}</td>
-                  <td className="r hide-s">{money(m.value)}</td>
-                  <td className="nowrap hide-s">{m.next_expiry ? <span className={m.next_expiry < meta.today ? 'bad' : ''}>{day(m.next_expiry)}</span> : null}</td>
-                  <td className="r acts">{m.next_expiry && <button className="link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>Expiry dates</button>}{can.use && m.on_hand > 0 && <Link className="btn small" href={`/take-out?product=${m.id}`}>Take out</Link>}</td>
-                </tr>
-                {open === m.id && <tr className="sub"><td colSpan={7}><Lots id={m.id} unit={m.unit} /></td></tr>}
-              </Fragment>
-            ))}</tbody>
+            <thead><tr><th>Product</th><th className="hide-s">Category</th><th className="hide-s">Status</th>{range && <><th className="r hide-s">In</th><th className="r hide-s">Out</th></>}<th className="q">In stock</th><th className="r hide-s">Value</th><th>Next expiry</th></tr></thead>
+            <tbody>{rows.map((m) => {
+              const [tone, state] = !m.active ? ['', 'Inactive'] : m.on_hand <= 0 ? ['b', 'Out of stock'] : m.expired > 0 ? ['b', `${num(m.expired)} expired`] : isLow(m) ? ['w', 'Low'] : ['g', 'In stock'];
+              return (
+                <Fragment key={m.id}>
+                  <tr>
+                    <td><Link className="name" href={`/products/${m.id}`}>{m.name}</Link><div className="small muted show-s">{m.category}</div>{tone !== 'g' && <div className="show-s"><span className={`tag ${tone}`}>{state}</span></div>}{range && <div className="small show-s">In {num(m.moved_in)} · Out {num(m.moved_out)}</div>}</td>
+                    <td className="hide-s muted">{m.category}</td>
+                    <td className="hide-s"><span className={`tag ${tone}`}>{state}</span></td>
+                    {range && <><td className="r hide-s">{num(m.moved_in)}</td><td className="r hide-s">{num(m.moved_out)}</td></>}
+                    <td className="q"><Qty n={m.on_hand} unit={m.unit} /></td>
+                    <td className="r hide-s">{cash(m.value)}</td>
+                    <td className="nowrap">{m.next_expiry ? <button className={`expiry ${m.next_expiry < meta.today ? 'bad' : ''}`} aria-expanded={open === m.id} aria-label={`Expiry dates of ${m.name}, next ${day(m.next_expiry)}`} onClick={() => setOpen(open === m.id ? null : m.id)}>{day(m.next_expiry)}<Icon name="chevron" size={14} /></button> : <span className="muted">–</span>}</td>
+                  </tr>
+                  {open === m.id && <tr className="sub"><td colSpan={8}><Lots id={m.id} unit={m.unit} /></td></tr>}
+                </Fragment>
+              );
+            })}</tbody>
           </table>
         )}
-      </div>
+      </div></LoadBox>
     </>
   );
 }
 
 function Lots({ id, unit }: { id: number; unit: string }) {
   const { data, error } = useApi<any[]>(`/stock/${id}/lots`);
-  if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading rows />;
   if (!data.length) return <p className="muted">No stock in hand.</p>;
   return (
     <ul className="plain">{data.map((l) => (

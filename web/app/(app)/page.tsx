@@ -5,7 +5,7 @@ import { RankBars, TrendChart } from '@/components/charts';
 import { DateInputs, NO_DATES } from '@/components/DateFilter';
 import Info from '@/components/Info';
 import { EntryButtons } from '@/components/InventoryTabs';
-import Loading from '@/components/Loader';
+import Loading, { LoadBox } from '@/components/Loader';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
@@ -52,7 +52,7 @@ export default function Dashboard() {
   const inDates = `from=${d.range.from}&to=${d.range.to}`;
   const bought = `/entries?type=purchase&${inDates}`;
   return (
-    <div style={{ opacity: loading ? 0.6 : 1 }}>
+    <>
       <div className="head"><h1>Dashboard</h1><EntryButtons /></div>
       {d.toPay.total > 0 && <p className="to-pay"><span>{can.admin ? 'Amount to pay' : 'Amount owed to you'}</span><strong>{money(d.toPay.total)}</strong><Link className="btn" href={can.admin ? '/bills' : `/bills?by=${user.id}`}>See details</Link></p>}
       <div className="head">
@@ -68,6 +68,7 @@ export default function Dashboard() {
       </div>
       <Alert>{error}</Alert>
 
+      <LoadBox busy={loading}>
       <div className="kpis">
         <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Products bought plus other expenses, paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
         <Kpi title="Products bought" value={whole(t.stocked)} href={`${bought}&stocked=1`} info="Spent on products that go into the inventory."><Change now={t.stocked} before={b.stocked} label={vs} /></Kpi>
@@ -96,6 +97,7 @@ export default function Dashboard() {
             <li key={m.id}><Link href={`/products/${m.id}`}>{m.name}</Link><span className="nowrap">{num(m.used)} {m.unit}{m.lost > 0 && <span className="bad small"> + {num(m.lost)}</span>}</span></li>
           ))}</ul></section>}
       </div>
-    </div>
+      </LoadBox>
+    </>
   );
 }

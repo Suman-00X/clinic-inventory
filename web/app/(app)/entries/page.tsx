@@ -10,11 +10,12 @@ import DateFilter, { type Dates } from '@/components/DateFilter';
 import { EntryButtons } from '@/components/InventoryTabs';
 import Icon from '@/components/Icon';
 import { categoryOptions } from '@/components/QuickAdd';
-import Loading from '@/components/Loader';
+import Qty from '@/components/Qty';
+import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
-import { day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
+import { cash, day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 const KEYS = ['q', 'type', 'reason', 'stocked', 'by', 'category', 'material', 'supplier', 'adjusted', 'proof', 'from', 'to'];
@@ -35,6 +36,7 @@ function Entries() {
   const [more, setMore] = useState(false);
   const [cleared, setCleared] = useState(0);
   const run = useRef(0);
+  const [loading, setLoading] = useState(false);
   const filter = new URLSearchParams(KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))).toString();
   const [q, setQ] = useState(params.get('q') ?? '');
   // A clicked name can change the search from outside the box.
@@ -42,7 +44,7 @@ function Entries() {
 
   async function load(after?: string) {
     const id = after ? run.current : ++run.current;
-    if (after) setMore(true);
+    if (after) setMore(true); else setLoading(true);
     try {
       const d = await api(`/entries?${filter}${after ? `&cursor=${after}` : ''}`);
       if (id !== run.current) return;
@@ -53,6 +55,7 @@ function Entries() {
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
     } finally {
+      if (id === run.current) setLoading(false);
       setMore(false);
     }
   }
@@ -94,15 +97,15 @@ function Entries() {
         <ClearFilters count={KEYS.filter((k) => v(k) && !['from', 'to', 'type'].includes(k)).length + Number(Boolean(v('type') && !v('reason') && !v('stocked'))) + Number(Boolean(v('from') || v('to')))} onClear={() => { setQ(''); setCleared(cleared + 1); router.replace('/entries'); }} />
       </Filters>
       <Alert>{error}</Alert>
-      <div className="card table-wrap">
+      <LoadBox busy={loading && Boolean(rows)}><div className="card table-wrap">
         {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <table>
-            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>What</th><th className="hide-s">Added by</th><th className="r hide-s">Quantity</th><th className="r">Price</th><th><span className="sr">Correct</span></th></tr></thead>
+            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th className="lead">Product</th><th className="hide-s">Type</th><th className="hide-m">Added by</th><th className="q hide-s">Quantity</th><th className="r">Price</th><th><span className="sr">Correct</span></th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
           </table>
         )}
         {cursor && <div className="actions"><button className="btn" disabled={more} onClick={() => load(cursor)}>{more ? 'Loading…' : 'Load more'}</button></div>}
-      </div>
+      </div></LoadBox>
     </>
   );
 }
@@ -126,8 +129,8 @@ function Row({ e: first }: { e: any }) {
       <tr>
         <td className="hide-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link></td>
         <td className="nowrap hide-s">{day(e.entry_date)}</td>
-        <td>
-          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span>
+        <td className="lead">
+          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <span className="show-s in"><span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span></span>
           <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`} · {e.created_by_name}</div>
           <div className="muted small">{[e.supplier, e.qty === null && e.category].filter(Boolean).join(' · ')}{e.proof_id && <>{(e.supplier || e.qty === null) && ' · '}<a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
           {e.adj_count > 0 && <div className="row-acts">
@@ -135,13 +138,14 @@ function Row({ e: first }: { e: any }) {
           </div>}
           {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={({ label, ...net }) => { setE({ ...e, ...net }); setAdjusting(false); setOpen(true); }} />}
         </td>
-        <td className="hide-s">{e.created_by_name}</td>
-        <td className="r hide-s">{e.net_qty !== null && <>{out}{num(e.net_qty)} {e.unit}{e.net_qty !== e.qty && <s>{num(e.qty)}</s>}</>}</td>
-        <td className="r">{isPriced(e) && <>{money(e.net_amount)}{e.net_amount !== e.amount && <s>{money(e.amount)}</s>}</>}</td>
+        <td className="hide-s"><span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span></td>
+        <td className="hide-m">{e.created_by_name}</td>
+        <td className="q hide-s">{e.net_qty !== null && <Qty n={e.net_qty} unit={e.unit} sign={out} was={e.qty} />}</td>
+        <td className="r">{isPriced(e) && <>{cash(e.net_amount)}{e.net_amount !== e.amount && <s>{cash(e.amount)}</s>}</>}</td>
         <td className="r last-act">{may && <button className="btn small" onClick={() => setAdjusting(true)}>Correct</button>}</td>
       </tr>
       {open && (
-        <tr className="sub"><td colSpan={7}>
+        <tr className="sub"><td colSpan={8}>
           {error ? <Alert>{error}</Alert> : !data ? <Loading rows /> : <Calculation entry={data.entry} adjustments={data.adjustments} />}
           <Link className="small" href={`/entries/${e.id}`}>Full details</Link>
         </td></tr>

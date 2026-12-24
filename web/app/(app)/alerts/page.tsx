@@ -6,7 +6,7 @@ import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
 import { categoryOptions } from '@/components/QuickAdd';
-import Loading from '@/components/Loader';
+import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -29,9 +29,11 @@ export default function AlertsPage() {
   // What was new when the page opened stays marked while you look at it.
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const run = useRef(0);
+  const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['kind', kind], ...Object.entries(f), ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
   async function load(offset = 0) {
     const id = ++run.current;
+    setLoading(!offset);
     try {
       const next = await api(`/alerts?${query}&offset=${offset}`);
       if (id !== run.current) return;
@@ -41,6 +43,8 @@ export default function AlertsPage() {
       if (next.counts.unread) await api('/alerts/seen', { body: { at: next.now } }).then(refreshAlerts);
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
+    } finally {
+      if (id === run.current) setLoading(false);
     }
   }
   useEffect(() => { if (can.alerts) void load(); }, [query]);
@@ -60,11 +64,11 @@ export default function AlertsPage() {
       </Filters>
       <Alert>{error}</Alert>
       {!d ? <Loading rows /> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'No alerts yet.'}</p></section>}
-      <ul className="feed">{d?.items.map((a: any) => {
+      <LoadBox busy={loading && Boolean(d)}><ul className="feed">{d?.items.map((a: any) => {
         const date = dateTime(a.at).split(',')[0];
         const heading = date !== lastDay && (lastDay = date);
         return <li key={a.key}>{heading && <h2 className="feed-day">{heading}</h2>}<Item a={a} fresh={fresh.has(a.key)} /></li>;
-      })}</ul>
+      })}</ul></LoadBox>
       {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.length)}>Show older alerts</button></div>}
     </div>
   );

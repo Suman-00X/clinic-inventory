@@ -9,7 +9,7 @@ import Icon from '@/components/Icon';
 import Info from '@/components/Info';
 import QuickAdd from '@/components/QuickAdd';
 import RecordForm, { type FieldDef } from '@/components/RecordForm';
-import Loading from '@/components/Loader';
+import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert, Field } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -126,6 +126,7 @@ function Audit() {
   const { data: users } = useApi<any[]>('/users');
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const run = useRef(0);
   const query = new URLSearchParams([...Object.entries(f), ...Object.entries(dates)].filter(([, v]) => v)).toString();
   useEffect(() => {
@@ -134,6 +135,7 @@ function Audit() {
   }, [typed]);
   async function load(before?: number) {
     const id = ++run.current;
+    setLoading(!before);
     try {
       const next = await api(`/audit?${query}${before ? `&before=${before}` : ''}`);
       if (id !== run.current) return;
@@ -141,6 +143,8 @@ function Audit() {
       setError('');
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
+    } finally {
+      if (id === run.current) setLoading(false);
     }
   }
   useEffect(() => { void load(); }, [query]);
@@ -155,9 +159,9 @@ function Audit() {
       </Filters>
       <Alert>{error}</Alert>
       {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
-        <table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
+        <LoadBox busy={loading}><table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
           <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td>{ACTIONS[a.action] ?? a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k, v]) => k !== 'id' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') || 'none' : v}`).join(' · ')}</td></tr>
-        ))}</tbody></table>
+        ))}</tbody></table></LoadBox>
       )}
       {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.at(-1).id)}>Load more</button></div>}
     </section>
