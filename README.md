@@ -76,31 +76,31 @@ The admin ticks what each user may do in **Settings → Users and permissions**.
 
 | Permission | Allows |
 |---|---|
-| `purchase` | Add expenses, with new categories, products and suppliers |
+| `purchase` | Add expenses, see the Products and Suppliers tabs, and add categories, products and suppliers |
 | `use` | Take products out, with new reasons |
-| `pay` | Mark bills as paid, or undo it |
-| `view`, `edit`, `delete` | The Products and Suppliers tabs. Editing or deleting includes viewing |
-| `alerts` | Price changes and reversals, with a personal unread count |
+| `lists` | Edit or delete categories, products and suppliers |
+| `alerts` | Price changes and corrections, with a personal unread count |
 | `export` | CSV files |
-| `admin` | Everything, including users, reasons and the audit log |
 
-A reversal needs the same permission as the transaction it changes. The list is `PERMISSIONS` in `server/src/auth.ts`.
+All five make an admin, who alone can mark bills as paid back, manage users, reasons and the hospital name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin. A reversal or correction needs the same permission as the transaction it changes.
 
 ## How it works
 
 - **Two kinds of transaction** (`entries` in the code). `purchase` adds products, or an expense in a category not kept in the inventory; `use` takes products out for a reason. Inventory = added − taken out.
-- **Permanent.** Database triggers block editing and deleting. The only change is a numbered reversal, such as `#12.1`. Older data may also have corrections (+), which can no longer be made.
-- **Reversals count on the day they are made**, so past periods never change. The entry itself always shows its net.
+- **Permanent.** Database triggers block editing and deleting. The only change is a numbered sub-entry, such as `#12.1`: a reversal (−) or a correction (+).
+- **Sub-entries count on the day they are made**, so past periods never change. The entry itself always shows its net.
 - **Taking a product out never counts as money.** Its cost is stored with the entry, but not shown or added to any total.
 - **Batches.** Each product line of a bill creates a batch. The earliest expiry goes first. A reason with `allow_expired` off (only "Used" by default) never takes expired stock.
-- **Bills.** Lines saved together are one bill. Paying marks the whole bill. Only the paid columns can change, and every change is in the audit log.
+- **Bills.** Lines saved together are one bill, owed to the person who added it. Paying back marks one bill, or all of one person's (`POST /bills/pay-back`). Only the paid columns can change, and every change is in the audit log.
+- **Filters.** Each list returns `facets`: for every dropdown, the values found in rows that match all the other filters.
+- **Normalized.** An entry points to its product, and the product to its category; the supplier's bill number is on the bill. Stock, net amounts and `adj_count` are stored totals kept by the app in the same database transaction. Indexes are in `006`.
 - **Price history** is net amount ÷ net quantity per purchase. A price alert is any purchase whose price per unit differs from the one before. Alerts are computed, not stored; `users.alerts_seen_at` decides what is unread.
 - **Financial year** is April to March. A running period is compared with the same number of days of the previous one.
 - Money is stored as whole paise.
 
 ### Upgrading from the first version
 
-Migrations run when the API starts. `004` merges the original 17 categories into 6 and leaves any you added alone. `002` turns expenses into paid bills, issue, wastage and count shortages into "use" entries, and supplier payments into paid marks on that supplier's oldest bills; every supplier's due stays the same. `003` turns roles into ticks. Take a backup first: there is no way back except restoring it.
+Migrations run when the API starts. `005` reduces the permissions to five and turns old expense texts into products of their category, `006` removes repeated columns and adds indexes, and `007` adds the hospital name. `004` merges the original 17 categories into 6 and leaves any you added alone. `002` turns expenses into paid bills, issue, wastage and count shortages into "use" entries, and supplier payments into paid marks on that supplier's oldest bills; every supplier's due stays the same. `003` turns roles into ticks. Take a backup first: there is no way back except restoring it.
 
 ## Speed and logs
 
