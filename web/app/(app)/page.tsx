@@ -58,16 +58,16 @@ export default function Dashboard() {
           {d.toPay.bills > 0 && (
             <section className="notice pay">
               <span className="notice-icon"><Icon name="bill" size={24} /></span>
-              <div><h2><Link className="cover" href={can.pay ? '/bills' : `/bills?by=${user.id}`}>{can.pay ? `${whole(d.toPay.total)} to pay` : `${whole(d.toPay.total)} not paid yet`}</Link></h2>
-                <p>{can.pay ? `${num(d.toPay.bills)} unpaid ${d.toPay.bills === 1 ? 'bill' : 'bills'}. Oldest first:` : `For ${num(d.toPay.bills)} ${d.toPay.bills === 1 ? 'bill' : 'bills'} you added. Oldest first:`}</p>
-                <ul>{d.toPay.items.map((x: any) => <li key={x.id}><span>{x.supplier ?? x.item} <span className="muted small">{day(x.bill_date)}{can.pay && ` · ${x.by}`}</span></span><b>{money(x.due)}</b></li>)}</ul></div>
-              <span className="btn">{can.pay ? 'Pay bills' : 'See bills'}</span>
+              <div><h2><Link className="cover" href={can.admin ? '/bills' : `/bills?by=${user.id}`}>{can.admin ? `${whole(d.toPay.total)} to pay back` : `You are owed ${whole(d.toPay.total)}`}</Link></h2>
+                <p>{can.admin ? 'To the people who paid for these bills:' : `For ${num(d.toPay.bills)} ${d.toPay.bills === 1 ? 'bill' : 'bills'} you paid. Oldest first:`}</p>
+                <ul>{d.toPay.items.map((x: any) => <li key={x.id}><span>{x.name} <span className="muted small">{can.admin ? `${x.count} ${x.count === 1 ? 'bill' : 'bills'}` : day(x.bill_date)}</span></span><b>{money(x.due)}</b></li>)}</ul></div>
+              <span className="btn">{can.admin ? 'Pay back' : 'See bills'}</span>
             </section>
           )}
           {unread > 0 && (
             <section className="notice news">
               <span className="notice-icon"><Icon name="bell" size={24} /></span>
-              <div><h2><Link className="cover" href="/alerts">{num(unread)} new {unread === 1 ? 'alert' : 'alerts'}</Link></h2><p>Price changes or reversed transactions since you last looked.</p></div>
+              <div><h2><Link className="cover" href="/alerts">{num(unread)} new {unread === 1 ? 'alert' : 'alerts'}</Link></h2><p>Price changes or corrected transactions since you last looked.</p></div>
               <span className="btn">Open</span>
             </section>
           )}
@@ -90,10 +90,10 @@ export default function Dashboard() {
         <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Everything on the bills dated in this period: products for the inventory plus other expenses, less anything reversed. It counts whether the bill is paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
         <Kpi title="Products bought" value={whole(t.stocked)} href={`${bought}&stocked=1`} info="The part of total expenses spent on products that go into the inventory, such as medicines and gloves."><Change now={t.stocked} before={b.stocked} label={vs} /></Kpi>
         <Kpi title="Other expenses" value={whole(t.other)} href={`${bought}&stocked=0`} info="The part of total expenses that never enters the inventory, such as rent, electricity and repairs."><Change now={t.other} before={b.other} label={vs} /></Kpi>
-        <Kpi title="Bills paid" value={whole(t.paid)} href={`/bills?status=paid&${inDates}`} info="Money paid in this period, by the date each bill was marked as paid. It can include older bills, so it is not part of total expenses."><Change now={t.paid} before={b.paid} label={vs} /></Kpi>
+        <Kpi title="Paid back" value={whole(t.paid)} href={`/bills?status=paid&${inDates}`} info="Money the admin paid back to the people who bought things, by the date it was marked as paid back. It can include older bills, so it is not part of total expenses."><Change now={t.paid} before={b.paid} label={vs} /></Kpi>
         <Kpi title="Times taken out" value={num(t.used)} href={`/entries?type=use&${inDates}`} info="How many times products were taken out of the inventory, for any reason. Only quantities change, so no price is counted."><Change now={t.used} before={b.used} label={vs} show={num} /></Kpi>
         <Kpi title="Inventory value" value={whole(d.stockValue)} href="/stock" info="What the products on the shelf today cost to buy. It does not depend on the period chosen above."><span className="muted small">Today, at the price paid</span></Kpi>
-        <Kpi title="Unpaid bills" value={whole(d.bills.due)} href="/bills" info="The total still to be paid on every bill, whatever its date."><span className="muted small">Today, {num(d.bills.unpaid)} {d.bills.unpaid === 1 ? 'bill' : 'bills'}</span></Kpi>
+        <Kpi title="Still to pay back" value={whole(d.bills.due)} href="/bills" info="What is still owed to the people who added the bills, whatever the date."><span className="muted small">Today, {num(d.bills.unpaid)} {d.bills.unpaid === 1 ? 'bill' : 'bills'}</span></Kpi>
         <Kpi title="Low stock" value={num(d.lowStock.length)} href="/stock?low=1" info="Products at or below the low-stock level set for them. Expired stock is not counted as available."><span className="muted small">Today, {d.lowStock.length === 1 ? 'product' : 'products'} to reorder</span></Kpi>
       </div>
 
