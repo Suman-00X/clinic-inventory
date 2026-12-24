@@ -27,6 +27,7 @@ function useWidth() {
 
 /** One hover and click area per column. On touch, the first tap shows the numbers and the second opens them. */
 function useColumns(hrefs: string[]) {
+  const parts = useRef<string | null>(null);
   const router = useRouter();
   const [hover, setHover] = useState<number | null>(null);
   const armed = useRef<number | null>(null);
@@ -45,20 +46,30 @@ function useColumns(hrefs: string[]) {
       <rect x={x} y={0} width={width} height={height} fill="transparent" />
     </a>
   );
-  return { hover, setHover, area };
+  /** A smaller target on top of a column, with its own link. */
+  const part = (i: number, href: string, label: string, x: number, y: number, width: number, height: number) => (
+    <a key={href} href={href} aria-label={label} onPointerDown={(e) => { touch.current = e.pointerType === 'touch'; }} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        setHover(i);
+        if (touch.current && parts.current !== href) { parts.current = href; armed.current = i; } else router.push(href);
+      }}><rect x={x} y={y} width={width} height={height} fill="transparent" /></a>
+  );
+  return { hover, setHover, area, part };
 }
 
-function Tip({ i, count, left, title, children }: { i: number; count: number; left: string; title: string; children: ReactNode }) {
-  return <div className="tip" style={{ left, transform: `translateX(${i >= count / 2 ? '-105%' : '5%'})` }}><b>{title}</b>{children}<span className="muted">Click, or tap again, to open</span></div>;
+function Tip({ i, count, left, title, hint = 'Click a colour to open its list', children }: { i: number; count: number; left: string; title: string; hint?: string; children: ReactNode }) {
+  return <div className="tip" style={{ left, transform: `translateX(${i >= count / 2 ? '-105%' : '5%'})` }}><b>{title}</b>{children}<span className="muted">{hint}</span></div>;
 }
 
-/** Purchases over time, as stacked bars or two lines. Each column opens its entries. */
+/** Expenses over time, as stacked bars or two lines. Each colour opens only its own transactions; the space around it opens both. */
 export function TrendChart({ data }: { data: Bucket[] }) {
   const [box, W] = useWidth();
   const [kind, setKind] = useState<'bar' | 'line'>('bar');
   useEffect(() => { if (localStorage.getItem('chart') === 'line') setKind('line'); }, []);
   const choose = (k: 'bar' | 'line') => { setKind(k); localStorage.setItem('chart', k); };
-  const { hover, setHover, area } = useColumns(data.map((d) => `/entries?type=purchase&from=${d.from}&to=${d.to}`));
+  const { hover, setHover, area, part } = useColumns(data.map((d) => `/entries?type=purchase&from=${d.from}&to=${d.to}`));
   // Adjustments can make a period negative; those show in the tooltip and table.
   const clamp = (n: number) => Math.max(n, 0);
   const max = niceMax(Math.max(...data.map((d) => (kind === 'bar' ? clamp(d.stocked) + clamp(d.other) : Math.max(d.stocked, d.other, 0)))));
@@ -80,11 +91,11 @@ export function TrendChart({ data }: { data: Bucket[] }) {
   return (
     <div className="chart">
       <div className="head tight">
-        <div className="legend"><span><i className="s1" />Inventory products</span><span><i className="s2" />Other costs</span></div>
+        <div className="legend"><span><i className="s1" />Products bought</span><span><i className="s2" />Other expenses</span></div>
         <div className="seg" role="group" aria-label="Chart type">{(['bar', 'line'] as const).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => choose(k)}>{k === 'bar' ? 'Bars' : 'Lines'}</button>)}</div>
       </div>
       <div className="chart-box" ref={box}>
-        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Purchases over time. The table below has the numbers." onMouseLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Expenses over time. The table below has the numbers." onMouseLeave={() => setHover(null)}>
           {[0, 1, 2, 3, 4].map((i) => (
             <g key={i}>
               <line x1={L} x2={W} y1={y((max * i) / 4)} y2={y((max * i) / 4)} className="grid" />
@@ -112,12 +123,22 @@ export function TrendChart({ data }: { data: Bucket[] }) {
               </g>
             ))}
           </>}
-          {data.map((d, i) => area(i, `${d.label}: ${whole(d.stocked + d.other)}. Open entries.`, L + i * band, band, H))}
+          {data.map((d, i) => area(i, `${d.label}: ${whole(d.stocked + d.other)}. Open all transactions.`, L + i * band, band, H))}
+          {data.map((d, i) => (['stocked', 'other'] as const).map((k) => {
+            const v = clamp(d[k]);
+            if (!v) return null;
+            const href = `/entries?type=purchase&stocked=${k === 'stocked' ? 1 : 0}&from=${d.from}&to=${d.to}`;
+            const label = `${k === 'stocked' ? 'Products bought' : 'Other expenses'}, ${d.label}: ${whole(v)}. Open transactions.`;
+            const width = Math.max(bar, Math.min(band, 24)), x = mid(i) - width / 2;
+            if (kind === 'line') return part(i, href, label, x, y(v) - 12, width, 24);
+            const base = k === 'stocked' ? 0 : clamp(d.stocked);
+            return part(i, href, label, x, y(base + v), width, Math.max(2, y(base) - y(base + v)));
+          }))}
         </svg>
         {h && hover !== null && (
           <Tip i={hover} count={data.length} left={`${(mid(hover) / W) * 100}%`} title={h.label}>
-            <span><i className="s1" />Inventory products <em>{whole(h.stocked)}</em></span>
-            <span><i className="s2" />Other costs <em>{whole(h.other)}</em></span>
+            <span><i className="s1" />Products bought <em>{whole(h.stocked)}</em></span>
+            <span><i className="s2" />Other expenses <em>{whole(h.other)}</em></span>
             <span>Total <em>{whole(h.stocked + h.other)}</em></span>
           </Tip>
         )}
@@ -126,7 +147,7 @@ export function TrendChart({ data }: { data: Bucket[] }) {
         <summary>Show data</summary>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Period</th><th className="r">Inventory</th><th className="r">Other</th><th className="r">Total</th></tr></thead>
+            <thead><tr><th>Period</th><th className="r">Products</th><th className="r">Other</th><th className="r">Total</th></tr></thead>
             <tbody>{data.map((d) => <tr key={d.from}><td><Link href={`/entries?type=purchase&from=${d.from}&to=${d.to}`}>{d.label}</Link></td><td className="r">{whole(d.stocked)}</td><td className="r">{whole(d.other)}</td><td className="r">{whole(d.stocked + d.other)}</td></tr>)}</tbody>
           </table>
         </div>
@@ -170,7 +191,7 @@ export function PriceChart({ data: all, unit }: { data: Purchase[]; unit: string
           {data.map((d, i) => area(i, `${day(d.day)}: ${num(d.qty)} ${unit} at ${money(d.price)} each. Open entry.`, L + i * band, band, H))}
         </svg>
         {h && hover !== null && (
-          <Tip i={hover} count={data.length} left={`${(mid(hover) / W) * 100}%`} title={day(h.day)}>
+          <Tip i={hover} count={data.length} left={`${(mid(hover) / W) * 100}%`} title={day(h.day)} hint="Click to open">
             <span><i className="s1" />Per {unit} <em>{money(h.price)}</em></span>
             <span><i className="s2" />Quantity <em>{num(h.qty)} {unit}</em></span>
             <span>Total <em>{money(h.amount)}</em></span><span className="muted">{h.supplier}</span>

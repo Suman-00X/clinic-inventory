@@ -1,11 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RankBars, TrendChart } from '@/components/charts';
 import { DateInputs, NO_DATES } from '@/components/DateFilter';
+import Icon from '@/components/Icon';
+import Info from '@/components/Info';
+import { EntryButtons } from '@/components/InventoryTabs';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
-import { day, num, whole } from '@/lib/format';
+import { useSession } from '@/lib/session';
+import { day, money, num, whole } from '@/lib/format';
 
 const PERIODS = [['day', 'Daily'], ['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Yearly'], ['custom', 'Custom']] as const;
 const shift = (s: string, n: number) => new Date(Date.parse(s) + n * 86_400_000).toISOString().slice(0, 10);
@@ -16,7 +20,19 @@ function Change({ now, before, label, show = whole }: { now: number; before: num
   return <span className="muted small">{pct === 0 ? 'No change vs' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs`} {label}</span>;
 }
 
+/** One figure: the card opens its list, the "i" explains it. */
+function Kpi({ title, value, href, info, tone, children }: { title: string; value: string; href: string; info: string; tone?: string; children: ReactNode }) {
+  return (
+    <div className={`card kpi ${tone ?? ''}`}>
+      <div className="kpi-top"><Link className="cover" href={href}>{title}</Link><Info about={title}>{info}</Info></div>
+      <strong>{value}</strong>{children}
+    </div>
+  );
+}
+const Title = ({ children, info }: { children: string; info: string }) => <div className="title"><h2>{children}</h2><Info about={children}>{info}</Info></div>;
+
 export default function Dashboard() {
+  const { can, user, unread } = useSession();
   const [period, setPeriod] = useState<string>('month');
   const [date, setDate] = useState('');
   const [dates, setDates] = useState(NO_DATES);
@@ -36,12 +52,27 @@ export default function Dashboard() {
   const expired = d.expiring.filter((l: any) => l.expiry < d.today);
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
-      <div className="head">
-        <h1>Dashboard</h1>
-        <div className="seg" role="group" aria-label="Period">
-          {PERIODS.map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => choose(k)}>{l}</button>)}
+      <div className="head"><h1>Dashboard</h1><EntryButtons /></div>
+      {(d.toPay.bills > 0 || unread > 0) && (
+        <div className="notices">
+          {d.toPay.bills > 0 && (
+            <section className="notice pay">
+              <span className="notice-icon"><Icon name="bill" size={24} /></span>
+              <div><h2><Link className="cover" href={can.pay ? '/bills' : `/bills?by=${user.id}`}>{can.pay ? `${whole(d.toPay.total)} to pay` : `${whole(d.toPay.total)} not paid yet`}</Link></h2>
+                <p>{can.pay ? `${num(d.toPay.bills)} unpaid ${d.toPay.bills === 1 ? 'bill' : 'bills'}. Oldest first:` : `For ${num(d.toPay.bills)} ${d.toPay.bills === 1 ? 'bill' : 'bills'} you added. Oldest first:`}</p>
+                <ul>{d.toPay.items.map((x: any) => <li key={x.id}><span>{x.supplier ?? x.item} <span className="muted small">{day(x.bill_date)}{can.pay && ` · ${x.by}`}</span></span><b>{money(x.due)}</b></li>)}</ul></div>
+              <span className="btn">{can.pay ? 'Pay bills' : 'See bills'}</span>
+            </section>
+          )}
+          {unread > 0 && (
+            <section className="notice news">
+              <span className="notice-icon"><Icon name="bell" size={24} /></span>
+              <div><h2><Link className="cover" href="/alerts">{num(unread)} new {unread === 1 ? 'alert' : 'alerts'}</Link></h2><p>Price changes or reversed transactions since you last looked.</p></div>
+              <span className="btn">Open</span>
+            </section>
+          )}
         </div>
-      </div>
+      )}
       <div className="head">
         {custom ? <div className="row dates"><DateInputs both value={dates} onChange={setDates} /></div> : <div className="row">
           <button className="btn" aria-label="Previous period" onClick={() => setDate(shift(d.range.from, -1))}>‹</button>
@@ -49,36 +80,38 @@ export default function Dashboard() {
           <button className="btn" aria-label="Next period" disabled={d.range.to >= d.today} onClick={() => setDate(shift(d.range.to, 1))}>›</button>
           {(d.today < d.range.from || d.today > d.range.to) && <button className="link" onClick={() => setDate('')}>Today</button>}
         </div>}
-        <span className="muted small">{num(t.added)} added · {num(t.used)} used · {num(t.adjustments)} reversals and corrections</span>
+        <div className="seg" role="group" aria-label="Period">
+          {PERIODS.map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => choose(k)}>{l}</button>)}
+        </div>
       </div>
       <Alert>{error}</Alert>
 
       <div className="kpis">
-        <Link className="card kpi" href={bought}><span className="muted">Total purchased</span><strong>{whole(t.stocked + t.other)}</strong><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Link>
-        <Link className="card kpi" href={bought}><span className="muted">Inventory products</span><strong>{whole(t.stocked)}</strong><Change now={t.stocked} before={b.stocked} label={vs} /></Link>
-        <Link className="card kpi" href={bought}><span className="muted">Other costs, not in inventory</span><strong>{whole(t.other)}</strong><Change now={t.other} before={b.other} label={vs} /></Link>
-        <Link className="card kpi" href="/bills?status=paid"><span className="muted">Bills paid</span><strong>{whole(t.paid)}</strong><Change now={t.paid} before={b.paid} label={vs} /></Link>
-        <Link className="card kpi" href={`/entries?type=use&${inDates}`}><span className="muted">Times products were used</span><strong>{num(t.used)}</strong><Change now={t.used} before={b.used} label={vs} show={num} /></Link>
-        <Link className="card kpi" href="/stock"><span className="muted">Inventory value today</span><strong>{whole(d.stockValue)}</strong><span className="muted small">At the price paid</span></Link>
-        <Link className="card kpi" href="/bills"><span className="muted">Unpaid bills today</span><strong>{whole(d.bills.due)}</strong><span className="muted small">{num(d.bills.unpaid)} {d.bills.unpaid === 1 ? 'bill' : 'bills'}</span></Link>
-        <Link className="card kpi" href="/stock?low=1"><span className="muted">Low stock today</span><strong>{num(d.lowStock.length)}</strong><span className="muted small">{d.lowStock.length === 1 ? 'product' : 'products'} to reorder</span></Link>
+        <Kpi title="Total expenses" tone="main" value={whole(t.stocked + t.other)} href={bought} info="Everything on the bills dated in this period: products for the inventory plus other expenses, less anything reversed. It counts whether the bill is paid or not."><Change now={t.stocked + t.other} before={b.stocked + b.other} label={vs} /></Kpi>
+        <Kpi title="Products bought" value={whole(t.stocked)} href={`${bought}&stocked=1`} info="The part of total expenses spent on products that go into the inventory, such as medicines and gloves."><Change now={t.stocked} before={b.stocked} label={vs} /></Kpi>
+        <Kpi title="Other expenses" value={whole(t.other)} href={`${bought}&stocked=0`} info="The part of total expenses that never enters the inventory, such as rent, electricity and repairs."><Change now={t.other} before={b.other} label={vs} /></Kpi>
+        <Kpi title="Bills paid" value={whole(t.paid)} href={`/bills?status=paid&${inDates}`} info="Money paid in this period, by the date each bill was marked as paid. It can include older bills, so it is not part of total expenses."><Change now={t.paid} before={b.paid} label={vs} /></Kpi>
+        <Kpi title="Times taken out" value={num(t.used)} href={`/entries?type=use&${inDates}`} info="How many times products were taken out of the inventory, for any reason. Only quantities change, so no price is counted."><Change now={t.used} before={b.used} label={vs} show={num} /></Kpi>
+        <Kpi title="Inventory value" value={whole(d.stockValue)} href="/stock" info="What the products on the shelf today cost to buy. It does not depend on the period chosen above."><span className="muted small">Today, at the price paid</span></Kpi>
+        <Kpi title="Unpaid bills" value={whole(d.bills.due)} href="/bills" info="The total still to be paid on every bill, whatever its date."><span className="muted small">Today, {num(d.bills.unpaid)} {d.bills.unpaid === 1 ? 'bill' : 'bills'}</span></Kpi>
+        <Kpi title="Low stock" value={num(d.lowStock.length)} href="/stock?low=1" info="Products at or below the low-stock level set for them. Expired stock is not counted as available."><span className="muted small">Today, {d.lowStock.length === 1 ? 'product' : 'products'} to reorder</span></Kpi>
       </div>
 
-      <section className="card"><h2>Purchases over time</h2><TrendChart data={d.trend} /></section>
+      <section className="card"><Title info="Each bar is one period. Blue is products bought, orange is other expenses. Click a colour to open only those transactions, or the space above the bar to open both.">Expenses over time</Title><TrendChart data={d.trend} /></section>
 
       <div className="grid2">
-        <section className="card"><h2>Purchases by category</h2><RankBars rows={d.byCategory.map((c: any) => ({ ...c, href: `${bought}&category=${c.id}` }))} empty="Nothing bought in this period." /></section>
-        <section className="card"><h2>Products used most often</h2>
+        <section className="card"><Title info="Total expenses of the period, split by category. Click one to see its transactions.">Expenses by category</Title><RankBars rows={d.byCategory.map((c: any) => ({ ...c, href: `${bought}&category=${c.id}` }))} empty="Nothing bought in this period." /></section>
+        <section className="card"><Title info="Products taken out the most times in this period, with the quantity used. Quantity in red went out for another reason, such as wastage.">Taken out most often</Title>
           {d.used.length ? <ul className="plain">{d.used.map((m: any) => (
             <li key={m.id}><Link href={`/products/${m.id}`}>{m.name}</Link><Link className="nowrap plain-link" href={`/entries?type=use&material=${m.id}&${inDates}`}>{num(m.used)} {m.unit}{m.lost > 0 && <span className="bad small"> + {num(m.lost)} wasted or other</span>}</Link></li>
-          ))}</ul> : <p className="muted">Nothing used in this period.</p>}</section>
-        <section className="card"><h2>Low stock ({d.lowStock.length})</h2>
+          ))}</ul> : <p className="muted">Nothing taken out in this period.</p>}</section>
+        <section className="card"><Title info="Products to reorder: what is left that has not expired, next to the level set for the product.">Low stock</Title>
           {d.lowStock.length ? <ul className="plain">{d.lowStock.map((m: any) => (
             <li key={m.id}><Link href={`/products/${m.id}`}>{m.name}</Link><span className="nowrap"><span className="tag b">⚠ {num(m.on_hand - m.expired)} {m.unit}</span> <span className="muted small">level {num(m.min_stock)}</span></span></li>
           ))}</ul> : <p className="muted">All products are above their low-stock level.</p>}
         </section>
-        <section className="card"><h2>Expiring within 90 days ({d.expiring.length})</h2>
-          {expired.length > 0 && <p className="alert">{expired.length} expired {expired.length > 1 ? 'batches are' : 'batch is'} still in stock. Record {expired.length > 1 ? 'them' : 'it'} as wastage.</p>}
+        <section className="card"><Title info="Batches still on the shelf that have expired, or will within 90 days. Take out expired ones as wastage.">Expiring within 90 days</Title>
+          {expired.length > 0 && <p className="alert">{expired.length} expired {expired.length > 1 ? 'batches are' : 'batch is'} still in stock. Take {expired.length > 1 ? 'them' : 'it'} out as wastage.</p>}
           {d.expiring.length ? <ul className="plain">{d.expiring.slice(0, 8).map((l: any) => (
             <li key={l.id}><span><Link href={`/products/${l.material_id}`}>{l.name}</Link> <span className="muted small">{l.batch_no} · {num(l.on_hand)} {l.unit}</span></span>
               <span className={`tag ${l.expiry < d.today ? 'b' : 'w'}`}>{l.expiry < d.today ? '⚠ Expired' : 'Expires'} {day(l.expiry)}</span></li>
