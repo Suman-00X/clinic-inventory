@@ -65,7 +65,7 @@ for (let m = 14; m >= 0; m--) {
       const qty = Math.round(it[6] * wobble(i, m));
       const amount = Math.round(qty * it[5] * (1 + (14 - m) * 0.006));
       const expiry = day(start - (m === 1 && i % 3 === 0 ? 85 : 400 + i * 20));
-      return [{ materialId: ids[i], qty: String(qty), amount: String(amount), batchNo: `B${14 - m}${i}7`, expiry: it[4] ? expiry : null }];
+      return [{ materialId: ids[i], qty: String(qty), amount: String(amount), expiry: it[4] ? expiry : null }];
     });
     await ok(c.send('/entries', { type: 'purchase', date: day(start), supplierId: suppliers[s], proofId: photo.body.id, lines }));
   }
@@ -76,9 +76,9 @@ for (let m = 14; m >= 0; m--) {
     await ok(c.send('/entries', { type: 'purchase', date: day(start), lines: [{ materialId: costs.get(name), amount: String(amount) }] }));
 }
 const newest = (await ok(c.get(`/entries?type=purchase&material=${ids[4]}`))).items[0].id;
-await ok(c.send(`/entries/${newest}/adjustments`, { qty: '2', amount: '840', reason: 'Returned 2 damaged boxes' }));
+await ok(c.send(`/entries/${newest}/adjustments`, { qty: '-2', amount: '-840', reason: 'Returned 2 damaged boxes' }));
 const power = (await ok(c.get(`/entries?material=${costs.get('Electricity bill')}`))).items[0].id;
-await ok(c.send(`/entries/${power}/adjustments`, { kind: 'correction', amount: '320', reason: 'Late fee missed' }));
+await ok(c.send(`/entries/${power}/adjustments`, { amount: '320', reason: 'Late fee missed' }));
 await ok(c.send('/entries', { type: 'use', reasonId: reason('Wastage'), date: meta.today, materialId: ids[1], qty: '3', note: 'Strips damaged by water' }));
 // Everything but the newest month is paid.
 for (let more = true; more; ) {

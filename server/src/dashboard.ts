@@ -99,7 +99,7 @@ dashboardRouter.get('/dashboard', async (req, res) => {
         : [],
     many(
       pool,
-      `SELECT l.id, m.id AS material_id, m.name, m.unit, l.batch_no, l.expiry, l.on_hand FROM lots l JOIN materials m ON m.id = l.material_id
+      `SELECT l.id, m.id AS material_id, m.name, m.unit, l.expiry, l.on_hand FROM lots l JOIN materials m ON m.id = l.material_id
         WHERE l.on_hand > 0 AND l.expiry <= $1 ORDER BY l.expiry, l.id`,
       [addDays(now, EXPIRY_DAYS)],
     ),
@@ -135,19 +135,19 @@ dashboardRouter.get('/export/:what', allow('export'), async (req, res) => {
   if (req.params.what === 'ledger') {
     const rows = await many(
       pool,
-      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, t.batch_no, r.name AS reason, e.party, b.reference, u.name AS by
-         FROM ledger l JOIN entries e ON e.id = l.entry_id LEFT JOIN bills b ON b.id = e.bill_id JOIN users u ON u.id = l.created_by
+      `SELECT l.*, c.name AS category, m.name AS material, m.unit, s.name AS supplier, r.name AS reason, u.name AS by
+         FROM ledger l JOIN entries e ON e.id = l.entry_id JOIN users u ON u.id = l.created_by
          LEFT JOIN categories c ON c.id = l.category_id LEFT JOIN materials m ON m.id = l.material_id
-         LEFT JOIN suppliers s ON s.id = l.supplier_id LEFT JOIN lots t ON t.id = e.lot_id
+         LEFT JOIN suppliers s ON s.id = l.supplier_id
          LEFT JOIN use_reasons r ON r.id = l.reason_id
         WHERE l.day BETWEEN $1 AND $2 ORDER BY l.day, l.serial, l.seq`,
       [range.from ?? '-infinity', range.to ?? 'infinity'],
     );
     out = csv(
-      ['Date', 'No.', 'Type', 'Line', 'Category', 'Product', 'Batch', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Used by', 'Bill no.', 'Note / reason', 'Proof', 'By'],
+      ['Date', 'No.', 'Type', 'Line', 'Category', 'Product', 'Quantity', 'Unit', 'Amount (Rs)', 'Supplier', 'Note / reason', 'Proof', 'By'],
       rows.map((r) => [
-        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? (r.qty === null ? 'Expense' : 'Added') : 'Old stock entry', r.seq === 0 ? 'Entry' : r.amount < 0 || r.qty < 0 ? 'Reversal' : 'Correction',
-        r.category, r.material, r.batch_no, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.party, r.reference, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
+        r.day, r.seq ? `${r.serial}.${r.seq}` : String(r.serial), r.type === 'use' ? r.reason : r.type === 'purchase' ? (r.qty === null ? 'Expense' : 'Added') : 'Old stock entry', r.seq === 0 ? 'Entry' : 'Correction',
+        r.category, r.material, r.type === 'use' && r.qty ? -r.qty : r.qty, r.unit, r.type === 'use' ? null : r.amount / 100, r.supplier, r.remark, r.proof_id ? 'Yes' : 'No', r.by,
       ]),
     );
   } else if (req.params.what === 'stock') {

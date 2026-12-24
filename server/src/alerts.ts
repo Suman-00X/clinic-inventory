@@ -15,7 +15,7 @@ const EVENTS = `
       FROM price_history p JOIN entries e ON e.id = p.id JOIN materials m ON m.id = p.material_id WHERE p.price <> p.previous
     UNION ALL
     SELECT 'changed', 'a' || a.id, a.created_at, e.id, e.serial, a.seq, e.material_id, m.name, m.unit, a.adj_date,
-           a.qty * CASE a.kind WHEN 'reversal' THEN -1 ELSE 1 END, NULL, NULL, a.amount * CASE a.kind WHEN 'reversal' THEN -1 ELSE 1 END, a.reason, a.created_by, e.type, m.category_id, e.supplier_id
+           a.qty, NULL, NULL, a.amount, a.reason, a.created_by, e.type, m.category_id, e.supplier_id
       FROM adjustments a JOIN entries e ON e.id = a.entry_id JOIN materials m ON m.id = e.material_id
   ) x`;
 /** New since the reader last opened Alerts. What they did themselves is never news to them. */

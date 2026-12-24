@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { can, requireAuth, requireCan, type Access } from './auth.ts';
 import { many, one, pool, tx, type Db } from './db.ts';
-import { HttpError, ORDER_ERROR, audit, facets, inOrder, like, once, round3, rupees, today, zDate, zId, zMoney, zPastDate, zQty, zText } from './lib.ts';
+import { HttpError, ORDER_ERROR, audit, facets, inOrder, like, once, round3, rupees, today, zChange, zDate, zId, zMoney, zPastDate, zQty, zText } from './lib.ts';
 import { checkProof } from './proofs.ts';
 
 export const entriesRouter = Router();
@@ -28,10 +28,10 @@ const base = {
 const positiveMoney = zMoney.refine((n) => n > 0, 'Enter a price greater than 0');
 const positiveQty = zQty.refine((n) => n > 0, 'Enter a quantity greater than 0');
 /** The quantity is left out for what never enters the inventory, such as an electricity bill. */
-const line = z.object({ materialId: z.preprocess((v) => Number(v) || 0, z.number().int().positive('Choose a category and product for every item')), qty: positiveQty.nullish(), amount: positiveMoney, batchNo: zText(60), expiry: zDate.nullish() });
+const line = z.object({ materialId: z.preprocess((v) => Number(v) || 0, z.number().int().positive('Choose a category and product for every item')), qty: positiveQty.nullish(), amount: positiveMoney, expiry: zDate.nullish() });
 
 const zEntry = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('purchase'), ...base, supplierId: zId.nullish(), reference: zText(60), lines: z.array(line).min(1).max(50) }),
+  z.object({ type: z.literal('purchase'), ...base, supplierId: zId.nullish(), lines: z.array(line).min(1).max(50) }),
   z.object({ type: z.literal('use'), ...base, materialId: zId, qty: positiveQty, reasonId: zId }),
 ]);
 type NewEntry = z.infer<typeof zEntry>;
@@ -79,7 +79,7 @@ async function create(db: Db, e: NewEntry, userId: number) {
   if (e.type === 'purchase') {
     const supplierId = e.supplierId ?? null;
     if (supplierId && !(await one(db, 'SELECT 1 FROM suppliers WHERE id = $1 AND active', [supplierId]))) throw new HttpError(400, 'Choose a supplier');
-    await db.query('INSERT INTO bills (id, bill_date, supplier_id, reference) VALUES ($1, $2, $3, $4)', [common.groupId, e.date, supplierId, e.reference]);
+    await db.query('INSERT INTO bills (id, bill_date, supplier_id) VALUES ($1, $2, $3)', [common.groupId, e.date, supplierId]);
     const bill = { ...common, type: e.type, supplierId };
     const out = [];
     for (const l of e.lines) {
@@ -93,8 +93,8 @@ async function create(db: Db, e: NewEntry, userId: number) {
       if (!l.qty) throw new HttpError(400, `Enter the quantity of ${m.name}`);
       if (m.track_expiry && !l.expiry) throw new HttpError(400, `Enter the expiry date for ${m.name}`);
       const row = await insert(db, { ...bill, materialId: m.id, qty: l.qty, amount: l.amount });
-      const lot = await one(db, 'INSERT INTO lots (material_id, source_id, batch_no, expiry, on_hand) VALUES ($1, $2, $3, $4, $5) RETURNING id', [
-        m.id, row.id, l.batchNo, l.expiry ?? null, l.qty,
+      const lot = await one(db, 'INSERT INTO lots (material_id, source_id, expiry, on_hand) VALUES ($1, $2, $3, $4) RETURNING id', [
+        m.id, row.id, l.expiry ?? null, l.qty,
       ]);
       await db.query('UPDATE entries SET lot_id = $2 WHERE id = $1', [row.id, lot!.id]);
       out.push(row);
@@ -139,14 +139,13 @@ entriesRouter.post('/', async (req, res) => {
   res.status(201).json({ entries });
 });
 
-/* ----------------------- reversal / correction ----------------------- */
-// A sub-entry is the only change allowed after saving: a reversal takes away, a correction adds.
+/* ----------------------------- correction ----------------------------- */
+// A sub-entry is the only change allowed after saving. It holds the difference: "-5" takes away, "5" adds.
 
 const zAdjust = z.object({
   requestId: z.uuid(),
-  kind: z.enum(['reversal', 'correction']).default('reversal'),
-  qty: zQty.default(0),
-  amount: zMoney.default(0),
+  qty: zChange(zQty),
+  amount: zChange(zMoney),
   reason: z.string().trim().min(1, 'A reason is required').max(300),
   proofId: z.uuid().nullish(),
 });
@@ -161,44 +160,41 @@ entriesRouter.post('/:id/adjustments', async (req, res) => {
       const type = entry.type as EntryType;
       requireCan(req.user, PERMISSION[type]);
       if (type === 'payment') throw new HttpError(400, 'Payments are now marked on the bill');
-      if (entry.created_by !== req.user.id && !can(req.user, 'admin')) throw new HttpError(403, 'Only the person who added this transaction, or an admin, can reverse or correct it');
+      if (entry.created_by !== req.user.id && !can(req.user, 'admin')) throw new HttpError(403, 'Only the person who added this transaction, or an admin, can correct it');
       const proofId = await checkProof(db, body.proofId, req.user.id);
 
-      const sign = body.kind === 'reversal' ? -1 : 1;
       const qty = entry.qty === null ? 0 : body.qty;
       let amount = body.amount;
       if (entry.qty === null && body.qty) throw new HttpError(400, 'This entry has no quantity');
-      if (sign < 0 && qty > (entry.net_qty ?? 0)) throw new HttpError(400, `A reversal can't exceed the remaining quantity (${entry.net_qty})`);
+      if (round3((entry.net_qty ?? 0) + qty) < 0) throw new HttpError(400, `This entry has only ${entry.net_qty} left to take away`);
 
       if (qty) {
         const [lot] = await lockLots(db, 'id', entry.lot_id);
-        const delta = round3(sign * STOCK_SIGN[type] * qty);
-        if (lot.on_hand + delta < 0)
-          throw new HttpError(400, `Only ${lot.on_hand} ${lot.unit} of this batch is left in stock; the rest has been used`);
+        const delta = round3(STOCK_SIGN[type] * qty);
+        if (round3(lot.on_hand + delta) < 0)
+          throw new HttpError(400, `Only ${lot.on_hand} ${lot.unit} of this purchase is left in stock; the rest has been used`);
         // Stock used, wasted or counted is valued by the system, not typed in.
-        if (!CREATES_LOT(type))
-          amount = sign < 0 ? Math.round((entry.net_amount * qty) / entry.net_qty) : costOf(lot, qty);
+        if (!CREATES_LOT(type)) amount = qty < 0 ? Math.round((entry.net_amount * qty) / entry.net_qty) : costOf(lot, qty);
         await move(db, lot.id, delta);
       } else if (STOCK_SIGN[type] && !CREATES_LOT(type)) {
         throw new HttpError(400, 'Enter a quantity');
       }
-      if (!qty && !amount) throw new HttpError(400, entry.qty === null ? 'Enter an amount' : 'Enter a quantity, an amount, or both');
-      if (sign < 0 && amount > entry.net_amount)
-        throw new HttpError(400, `A reversal can't exceed the remaining amount (${rupees(entry.net_amount)})`);
+      if (!qty && !amount) throw new HttpError(400, 'Nothing has changed');
+      if (entry.net_amount + amount < 0) throw new HttpError(400, `This entry has only ${rupees(entry.net_amount)} left to take away`);
 
       const updated = await one(
         db,
         `UPDATE entries SET net_qty = net_qty + $2::numeric, net_amount = net_amount + $3::bigint, adj_count = adj_count + 1
           WHERE id = $1 RETURNING serial, net_qty, net_amount, adj_count`,
-        [id, sign * qty, sign * amount],
+        [id, qty, amount],
       );
       await db.query(
-        `INSERT INTO adjustments (entry_id, seq, kind, adj_date, qty, amount, reason, proof_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, updated!.adj_count, body.kind, today(), qty, amount, body.reason, proofId, req.user.id],
+        `INSERT INTO adjustments (entry_id, seq, adj_date, qty, amount, reason, proof_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, updated!.adj_count, today(), qty, amount, body.reason, proofId, req.user.id],
       );
       const label = `#${updated!.serial}.${updated!.adj_count}`;
-      await audit(db, req.user.id, `entry.${body.kind}`, { label, qty, amount, reason: body.reason });
+      await audit(db, req.user.id, 'entry.correction', { label, ...(qty && { qty }), ...(type !== 'use' && amount && { rupees: amount / 100 }), reason: body.reason });
       return { label, net_qty: updated!.net_qty, net_amount: updated!.net_amount, adj_count: updated!.adj_count };
     }),
   );
@@ -208,9 +204,9 @@ entriesRouter.post('/:id/adjustments', async (req, res) => {
 /* ------------------------------- read ------------------------------- */
 
 const SELECT = `
-  SELECT e.*, b.reference, m.category_id, c.name AS category, m.name AS material, m.unit, s.name AS supplier, r.name AS reason, l.batch_no, l.expiry, u.name AS created_by_name
+  SELECT e.*, m.category_id, c.name AS category, m.name AS material, m.unit, s.name AS supplier, r.name AS reason, l.expiry, u.name AS created_by_name
     FROM entries e
-    LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN categories c ON c.id = m.category_id LEFT JOIN bills b ON b.id = e.bill_id
+    LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN categories c ON c.id = m.category_id
     LEFT JOIN suppliers s ON s.id = e.supplier_id LEFT JOIN lots l ON l.id = e.lot_id
     LEFT JOIN use_reasons r ON r.id = e.reason_id JOIN users u ON u.id = e.created_by`;
 
@@ -238,7 +234,7 @@ entriesRouter.get('/', async (req, res) => {
   if (f.from) add('e.entry_date >= ?', f.from);
   if (f.to) add('e.entry_date <= ?', f.to);
   if (f.q) {
-    add(`(m.name ILIKE ? OR s.name ILIKE ? OR e.party ILIKE ? OR e.note ILIKE ? OR b.reference ILIKE ? OR l.batch_no ILIKE ?
+    add(`(m.name ILIKE ? OR s.name ILIKE ? OR e.note ILIKE ?
           OR '#' || e.serial ILIKE ?)`, like(f.q));
   }
   // The dropdowns are worked out from everything in these dates and this search.
@@ -247,7 +243,7 @@ entriesRouter.get('/', async (req, res) => {
     : many(
         pool,
         `SELECT DISTINCT e.type, e.qty IS NOT NULL AS stocked, e.reason_id, m.category_id, e.material_id, e.supplier_id, e.created_by, e.adj_count > 0 AS adjusted, e.proof_id IS NOT NULL AS proof
-           FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id LEFT JOIN lots l ON l.id = e.lot_id LEFT JOIN bills b ON b.id = e.bill_id WHERE ${where.join(' AND ')}`,
+           FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE ${where.join(' AND ')}`,
         [...params],
       );
   if (f.type) add('e.type = ?', f.type);

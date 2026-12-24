@@ -53,6 +53,14 @@ export const zQty = z
   .trim()
   .regex(/^\d{1,9}(\.\d{1,3})?$/, 'Enter a valid quantity (up to 3 decimals)')
   .transform(Number);
+/** The same, but may go down: "-5". */
+export const zChange = <T extends z.ZodType<number, string>>(of: T) =>
+  z.string().trim().default('0').transform((s, ctx) => {
+    const r = of.safeParse(s.replace(/^-/, ''));
+    if (r.success) return s.startsWith('-') && r.data ? -r.data : r.data;
+    ctx.addIssue({ code: 'custom', message: r.error.issues[0].message });
+    return z.NEVER;
+  });
 export const zText = (max: number) =>
   z.string().trim().max(max).nullish().transform((s) => s || null);
 /** A "contains" pattern in which the typed text means only itself. */

@@ -96,7 +96,7 @@ function Entries() {
       <div className="card table-wrap">
         {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <table>
-            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>What</th><th className="r hide-s">Quantity</th><th className="r">Price</th></tr></thead>
+            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>What</th><th className="hide-s">Added by</th><th className="r hide-s">Quantity</th><th className="r">Price</th><th><span className="sr">Correct</span></th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
           </table>
         )}
@@ -106,7 +106,7 @@ function Entries() {
   );
 }
 
-/** A transaction; its reversals and corrections are sub-entries that open under it. */
+/** A transaction; its corrections are sub-entries that open under it. */
 function Row({ e: first }: { e: any }) {
   const { can, user } = useSession();
   const [e, setE] = useState(first);
@@ -126,20 +126,21 @@ function Row({ e: first }: { e: any }) {
         <td className="hide-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link></td>
         <td className="nowrap hide-s">{day(e.entry_date)}</td>
         <td>
-          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries?material=${e.material_id}`}>{nameOf(e)}</Link> <Link href={e.reason_id ? `/entries?type=use&reason=${e.reason_id}` : `/entries?type=purchase&stocked=${e.qty !== null ? 1 : 0}`} className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</Link>
-          <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`}</div>
-          <div className="muted small">{e.supplier && <><Link href={`/entries?supplier=${e.supplier_id}`}>{e.supplier}</Link> · </>}{e.party && <><Link href={`/entries?q=${encodeURIComponent(e.party)}`}>{e.party}</Link> · </>}{e.qty === null && <><Link href={`/entries?category=${e.category_id}`}>{e.category}</Link> · </>}{e.batch_no && `Batch ${e.batch_no} · `}<Link href={`/entries?by=${e.created_by}`}>{e.created_by_name}</Link>{e.proof_id && <> · <a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
-          {(e.adj_count > 0 || may) && <div className="row-acts">
-            {e.adj_count > 0 && <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="undo" size={14} /><b>{changed}</b> {e.adj_count} {e.adj_count > 1 ? 'corrections' : 'correction'} {open ? '▴' : '▾'}</button>}
-            {may && <button className="link small" onClick={() => setAdjusting(true)}>Reverse / correct</button>}
+          <Link href={e.qty !== null ? `/products/${e.material_id}` : `/entries/${e.id}`}>{nameOf(e)}</Link> <span className={`tag ${e.type !== 'use' ? (e.qty !== null ? 'g' : 'o') : e.reason === 'Used' ? '' : 'w'}`}>{kindOf(e)}</span>
+          <div className="muted small show-s"><Link href={`/entries/${e.id}`}>#{e.serial}</Link> · {day(e.entry_date)}{e.net_qty !== null && ` · ${out}${num(e.net_qty)} ${e.unit}`} · {e.created_by_name}</div>
+          <div className="muted small">{[e.supplier, e.qty === null && e.category].filter(Boolean).join(' · ')}{e.proof_id && <>{(e.supplier || e.qty === null) && ' · '}<a href={`/api/proofs/${e.proof_id}`} target="_blank" rel="noreferrer">Proof</a></>}</div>
+          {e.adj_count > 0 && <div className="row-acts">
+            <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="undo" size={14} /><b>{changed}</b> {e.adj_count} {e.adj_count > 1 ? 'corrections' : 'correction'} {open ? '▴' : '▾'}</button>
           </div>}
           {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={({ label, ...net }) => { setE({ ...e, ...net }); setAdjusting(false); setOpen(true); }} />}
         </td>
+        <td className="hide-s">{e.created_by_name}</td>
         <td className="r hide-s">{e.net_qty !== null && <>{out}{num(e.net_qty)} {e.unit}{e.net_qty !== e.qty && <s>{num(e.qty)}</s>}</>}</td>
         <td className="r">{isPriced(e) && <>{money(e.net_amount)}{e.net_amount !== e.amount && <s>{money(e.amount)}</s>}</>}</td>
+        <td className="r last-act">{may && <button className="btn small" onClick={() => setAdjusting(true)}>Correct</button>}</td>
       </tr>
       {open && (
-        <tr className="sub"><td colSpan={5}>
+        <tr className="sub"><td colSpan={7}>
           {error ? <Alert>{error}</Alert> : !data ? <Loading rows /> : <Calculation entry={data.entry} adjustments={data.adjustments} />}
           <Link className="small" href={`/entries/${e.id}`}>Full details</Link>
         </td></tr>

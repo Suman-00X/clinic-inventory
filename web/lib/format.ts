@@ -15,7 +15,7 @@ export const PERMISSIONS: [string, string, string][] = [
 /** What the audit log records, in plain words. */
 export const ACTIONS: Record<string, string> = {
   login: 'Signed in', 'password.change': 'Changed own password', 'user.create': 'Added a user', 'user.update': 'Changed a user',
-  'entry.create': 'Added a transaction', 'entry.reversal': 'Reversed a transaction', 'entry.correction': 'Corrected a transaction',
+  'entry.create': 'Added a transaction', 'entry.correction': 'Corrected a transaction',
   'settings.update': 'Changed the organisation name',
   'bill.paid': 'Marked a bill as paid back', 'bill.unpaid': 'Marked a bill as not paid back',
   'categories.create': 'Added a category', 'categories.update': 'Changed a category', 'categories.delete': 'Deleted a category',

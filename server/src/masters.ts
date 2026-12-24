@@ -25,7 +25,7 @@ mastersRouter.get('/meta', async (_req, res) => {
 /* ---- stock ---- */
 export const LOT_VALUE = `CASE WHEN s.net_qty > 0 THEN round(l.on_hand * s.net_amount / s.net_qty) ELSE 0 END`;
 
-/** Dates only affect moved_in and moved_out, which are net of reversals; the rest is stock as it is now. */
+/** Dates only affect moved_in and moved_out, which are net of corrections; the rest is stock as it is now. */
 export const stockList = (range: DateRange = {}) =>
   many(
     pool,
@@ -50,7 +50,7 @@ mastersRouter.get('/stock/:id/lots', async (req, res) => {
   res.json(
     await many(
       pool,
-      `SELECT l.id, l.batch_no, l.expiry, l.on_hand, ${LOT_VALUE} AS value, s.id AS source_id, s.serial,
+      `SELECT l.id, l.expiry, l.on_hand, ${LOT_VALUE} AS value, s.id AS source_id, s.serial,
               s.entry_date AS received, s.supplier_id, sp.name AS supplier
          FROM lots l JOIN entries s ON s.id = l.source_id LEFT JOIN suppliers sp ON sp.id = s.supplier_id
         WHERE l.material_id = $1 AND l.on_hand > 0 ORDER BY l.expiry NULLS LAST, s.entry_date, l.id`,
@@ -160,6 +160,8 @@ crud('materials', 'materials', zMaterial, 'purchase');
 crud('suppliers', 'suppliers', zSupplier, 'purchase');
 crud('use_reasons', 'reasons', zReason, 'use');
 
+/** Corrections that took something away used to be logged under this name. */
+const OLD_NAME = 'entry.reversal';
 mastersRouter.get('/audit', allow('admin'), async (req, res) => {
   const { from, to } = parseRange(req.query);
   const f = z.object({ before: zId.optional(), user: zId.optional(), action: z.string().max(60).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
@@ -170,11 +172,12 @@ mastersRouter.get('/audit', allow('admin'), async (req, res) => {
     many(
       pool,
       `SELECT a.id, a.action, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE ${base} AND ($5::bigint IS NULL OR a.id < $5) AND ($6::bigint IS NULL OR a.user_id = $6) AND ($7::text IS NULL OR a.action = $7)
+        WHERE ${base} AND ($5::bigint IS NULL OR a.id < $5) AND ($6::bigint IS NULL OR a.user_id = $6) AND ($7::text[] IS NULL OR a.action = ANY ($7))
         ORDER BY a.id DESC LIMIT 51`,
-      [...params, f.before ?? null, f.user ?? null, f.action ?? null],
+      [...params, f.before ?? null, f.user ?? null, f.action === 'entry.correction' ? [f.action, OLD_NAME] : f.action ? [f.action] : null],
     ),
     many(pool, `SELECT DISTINCT a.user_id, a.action FROM audit_log a WHERE ${base}`, params),
   ]);
+  for (const r of [...rows, ...combos]) if (r.action === OLD_NAME) r.action = 'entry.correction';
   res.json({ items: rows.slice(0, 50), more: rows.length > 50, facets: facets(combos, { user: (r) => [r.user_id], action: (r) => [r.action] }, f) });
 });

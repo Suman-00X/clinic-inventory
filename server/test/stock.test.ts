@@ -33,18 +33,22 @@ const buy = async (materialId: number, qty: string, amount: string, extra: objec
 };
 const issue = (materialId: number, qty: string, extra = {}) =>
   c.send('/entries', { type: 'use', date: today, materialId, qty, reasonId: reasons.Used, ...extra });
-const adjust = (id: number, b: object) => c.send(`/entries/${id}/adjustments`, { reason: 'test', ...b });
+/** Takes away the given quantity and amount, or adds them with `add`. */
+const adjust = (id: number, { add, qty, amount, ...b }: { add?: boolean; qty?: string; amount?: string; reason?: string }) => {
+  const signed = (s?: string) => s && (add ? s : `-${s}`);
+  return c.send(`/entries/${id}/adjustments`, { reason: 'test', qty: signed(qty), amount: signed(amount), ...b });
+};
 const stock = async (id: number) => (await c.get('/stock')).body.find((m: any) => m.id === id);
 const entry = async (id: number) => (await c.get(`/entries/${id}`)).body.entry;
 
 test('issues the earliest expiry first, split per batch, at each batch cost', async () => {
   const m = await material({ track_expiry: true });
-  await buy(m, '10', '200', { expiry: day(200), batchNo: 'LATE' });
-  await buy(m, '10', '100', { expiry: day(20), batchNo: 'SOON' });
+  await buy(m, '10', '200', { expiry: day(200) });
+  await buy(m, '10', '100', { expiry: day(20) });
   const r = await issue(m, '12');
   assert.equal(r.status, 201);
   const rows = await Promise.all(r.body.entries.map((e: any) => entry(e.id)));
-  assert.deepEqual(rows.map((e) => [e.batch_no, e.qty, e.amount]), [['SOON', 10, 10000], ['LATE', 2, 4000]]);
+  assert.deepEqual(rows.map((e) => [e.expiry, e.qty, e.amount]), [[day(20), 10, 10000], [day(200), 2, 4000]]);
   const st = await stock(m);
   assert.deepEqual([st.on_hand, st.value], [8, 16000]);
 });
@@ -72,7 +76,7 @@ test('stock cannot be issued before it was received', async () => {
   assert.equal((await issue(m, '1', { date: day(-1) })).status, 400);
 });
 
-test('reversals and corrections of a purchase change stock, money and dues together', async () => {
+test('corrections of a purchase change stock, money and dues together', async () => {
   const m = await material();
   const due = async () => (await c.get(`/bills?supplier=${supplier}`)).body.totals.due;
   const start = await due();
@@ -87,21 +91,24 @@ test('reversals and corrections of a purchase change stock, money and dues toget
   e = await entry(p);
   assert.deepEqual([e.net_qty, e.net_amount], [45, 441000]);
   assert.equal((await stock(m)).value, 441000);
-  const fix = await adjust(p, { kind: 'correction', qty: '1', amount: '100' });
+  const fix = await adjust(p, { add: true, qty: '1', amount: '100' });
   assert.deepEqual([fix.body.net_qty, fix.body.net_amount, fix.body.adj_count], [46, 451000, 3]);
   assert.equal((await stock(m)).on_hand, 46);
 });
 
-test('a reversal cannot exceed the net or take back used stock', async () => {
+test('a correction cannot exceed the net or take back used stock', async () => {
   const m = await material();
   const p = await buy(m, '10', '100');
   await issue(m, '8');
   assert.match((await adjust(p, { qty: '3', amount: '0' })).body.error, /Only 2/);
-  assert.match((await adjust(p, { amount: '100.01' })).body.error, /remaining amount/);
-  assert.match((await adjust(p, { qty: '11' })).body.error, /remaining quantity/);
+  assert.match((await adjust(p, { amount: '100.01' })).body.error, /only ₹100 left/);
+  assert.match((await adjust(p, { qty: '11' })).body.error, /only 10 left/);
   assert.equal((await adjust(p, {})).status, 400);
   assert.equal((await adjust(p, { qty: '1', reason: '  ' })).status, 400);
   assert.equal((await entry(p)).adj_count, 0);
+  // Fewer items at a higher price, in one correction.
+  assert.equal((await c.send(`/entries/${p}/adjustments`, { qty: '-1', amount: '12.50', reason: 'Bill misread' })).status, 201);
+  assert.deepEqual([(await entry(p)).net_qty, (await entry(p)).net_amount], [9, 11250]);
 });
 
 test('issue reversal returns stock at its issued cost and ignores a typed amount', async () => {
@@ -115,8 +122,8 @@ test('issue reversal returns stock at its issued cost and ignores a typed amount
   assert.deepEqual([e.net_qty, e.net_amount], [0, 0]);
   assert.deepEqual([(await stock(m)).on_hand, (await stock(m)).value], [3, 10000]);
   assert.equal((await adjust(id, { qty: '1' })).status, 400);
-  assert.equal((await adjust(id, { kind: 'correction', qty: '4' })).status, 400); // only 3 in stock
-  assert.equal((await adjust(id, { kind: 'correction', qty: '1' })).body.net_amount, 3333);
+  assert.equal((await adjust(id, { add: true, qty: '4' })).status, 400); // only 3 in stock
+  assert.equal((await adjust(id, { add: true, qty: '1' })).body.net_amount, 3333);
 });
 
 test('parallel issues never oversell; parallel reversals never go below zero', async () => {
@@ -153,7 +160,7 @@ test('a reversal counts on the day it is made, not in the original period', asyn
 test('the database itself refuses edits and deletes', async () => {
   for (const sql of [
     'UPDATE entries SET amount = 1', 'DELETE FROM entries', 'TRUNCATE entries CASCADE', 'UPDATE adjustments SET amount = 1',
-    'DELETE FROM adjustments', "UPDATE lots SET batch_no = 'x'", "UPDATE bills SET reference = 'x'", 'DELETE FROM bills', 'DELETE FROM audit_log',
+    'DELETE FROM adjustments', "UPDATE lots SET expiry = '2030-01-01'", "UPDATE bills SET bill_date = '2030-01-01'", 'DELETE FROM bills', 'DELETE FROM audit_log',
   ])
     await assert.rejects(s.pool.query(sql), /permanent/, sql);
 });
@@ -279,7 +286,7 @@ test('alerts are unread until opened, and never for what you did yourself', asyn
   assert.equal(await unread(), 0);
   const r = await buyer.send('/entries', { type: 'purchase', date: today, supplierId: supplier, proofId: (await buyer.upload(PNG)).body.id, lines: [{ materialId: m, qty: '1', amount: '30' }] });
   const theirs = `/entries/${r.body.entries[0].id}/adjustments`;
-  assert.equal((await buyer.send(theirs, { amount: '1', reason: 'typo' })).status, 201);
+  assert.equal((await buyer.send(theirs, { amount: '-1', reason: 'typo' })).status, 201);
   assert.equal(await unread(), 2);
   const { now, items } = (await c.get('/alerts')).body;
   assert.equal(items.filter((a: any) => a.unread).length, 2);
@@ -345,8 +352,8 @@ test('filters combine', async () => {
   assert.equal((await c.get(`/bills?by=${id}&category=${cat}&status=paid`)).body.items.length, 2);
   assert.equal((await c.get(`/bills?by=${id}&category=999`)).body.totals.unpaid, 0);
   const audit = async (q: string) => (await c.get(`/audit?${q}`)).body.items;
-  assert.equal((await audit(`user=${id}&action=entry.reversal&q=typo&from=${today}`)).length, 1);
-  assert.equal((await audit(`user=${id}&action=entry.reversal&q=100%25`)).length, 0);
+  assert.equal((await audit(`user=${id}&action=entry.correction&q=typo&from=${today}`)).length, 1);
+  assert.equal((await audit(`user=${id}&action=entry.correction&q=100%25`)).length, 0);
   assert.ok((await audit('action=login')).every((a: any) => a.action === 'login'));
 });
 
