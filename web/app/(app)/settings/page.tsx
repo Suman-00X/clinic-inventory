@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
@@ -129,31 +129,13 @@ function Audit() {
   const [dates, setDates] = useState(NO_DATES);
   const [cleared, setCleared] = useState(0);
   const { data: users } = useApi<any[]>('/users');
-  const [d, setD] = useState<any>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const run = useRef(0);
   const query = new URLSearchParams([...Object.entries(f), ...Object.entries(dates)].filter(([, v]) => v)).toString();
   useEffect(() => {
     const t = setTimeout(() => setF((o) => (o.q === typed.trim() ? o : { ...o, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
   const t = useTable('audit', LOG, '-when', query);
-  async function load() {
-    const id = ++run.current;
-    setLoading(true);
-    try {
-      const next = await api(`/audit?${query}&${t.query}`);
-      if (id !== run.current) return;
-      setD(next);
-      setError('');
-    } catch (e) {
-      if (id === run.current) setError((e as Error).message);
-    } finally {
-      if (id === run.current) setLoading(false);
-    }
-  }
-  useEffect(() => { void load(); }, [query, t.query]);
+  const { data: d, error, loading } = useApi(`/audit?${query}&${t.query}`);
   return (
     <section className="card table-wrap"><h2>Audit log</h2>
       <Filters>

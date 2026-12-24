@@ -14,7 +14,7 @@ import Qty from '@/components/Qty';
 import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
-import { api, useApi } from '@/lib/api';
+import { useApi } from '@/lib/api';
 import { cash, day, isPriced, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { Pager, SortBar, Th } from '@/components/Table';
@@ -38,13 +38,7 @@ function Entries() {
   const router = useRouter();
   const params = useSearchParams();
   const { data: meta } = useApi('/meta');
-  const [list, setList] = useState<{ tab: string; rows: any[] } | null>(null);
-  const [facets, setFacets] = useState<Record<string, string[]> | null>(null);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState('');
   const [cleared, setCleared] = useState(0);
-  const run = useRef(0);
-  const [loading, setLoading] = useState(false);
   const filter = new URLSearchParams(KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))).toString();
   const [q, setQ] = useState(params.get('q') ?? '');
   // A clicked name can change the search from outside the box.
@@ -55,27 +49,16 @@ function Entries() {
   const tab = v('reason') ? `r${v('reason')}` : v('stocked') ? `s${v('stocked')}` : filter ? '' : 's1';
   const out = tab.startsWith('r');
   const t = useTable('entries', out ? USED : tab === 's1' ? BOUGHT : SPENT, '-date', filter);
-  async function load() {
-    const id = ++run.current;
-    setLoading(true);
-    try {
-      const d = await api(`/entries?${filter || 'type=purchase&stocked=1'}&${t.query}`);
-      if (id !== run.current) return;
-      if (!tab) {
-        const order = ['s1', 's0', ...meta.reasons.map((x: any) => `r${x.id}`)].filter((k) => !v('type') || k.startsWith('r') === (v('type') === 'use'));
-        return setAll(paramsOf(order.find((k) => d.facets.kind.includes(k)) ?? order[0]));
-      }
-      setList({ tab, rows: d.items });
-      setFacets(d.facets);
-      setTotal(d.total);
-      setError('');
-    } catch (e) {
-      if (id === run.current) setError((e as Error).message);
-    } finally {
-      if (id === run.current) setLoading(false);
-    }
-  }
-  useEffect(() => { if (tab || meta) void load(); }, [filter, t.query, !tab && Boolean(meta)]);
+  const { data: d, error, loading, previous } = useApi(`/entries?${filter || 'type=purchase&stocked=1'}&${t.query}`);
+  const facets = d?.facets;
+  useEffect(() => {
+    if (tab || !meta || !d || previous) return;
+    const order = ['s1', 's0', ...meta.reasons.map((x: any) => `r${x.id}`)].filter((k) => !v('type') || k.startsWith('r') === (v('type') === 'use'));
+    setAll(paramsOf(order.find((k) => d.facets.kind.includes(k)) ?? order[0]));
+  }, [tab, meta, d, previous]);
+  // While another tab loads, the rows of the last one don't fit its columns.
+  const shown = useRef('');
+  if (d && !previous) shown.current = tab;
 
   const set = (k: string, v: string) => setAll({ [k]: v });
   const setAll = (values: Record<string, string>) => {
@@ -104,7 +87,7 @@ function Entries() {
   const pick = (k: string, label: string, empty: string, options: any[]) => <Select label={label} empty={empty} value={v(k)} onChange={(x) => set(k, x)} options={within(options, facets?.[k], v(k))} />;
   // Other tabs that have what these filters ask for.
   const found = tabs.filter(([k]) => k !== tab && facets?.kind.includes(k));
-  const rows = tab && list?.tab === tab ? list.rows : null;
+  const rows: any[] | null = d && tab && shown.current === tab ? d.items : null;
   // On a small phone the open tab can be outside the row, so bring it into view.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => { bar.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab, tabs.length]);
@@ -134,16 +117,15 @@ function Entries() {
             <tbody>{rows.map((e) => <Row key={e.id} e={e} tab={tab} />)}</tbody>
           </table></>
         )}
-        <Pager page={t.page} total={rows ? total : 0} onPage={t.go} />
+        <Pager page={t.page} total={rows ? d.total : 0} onPage={t.go} />
       </div></LoadBox>
     </>
   );
 }
 
 /** A transaction; its corrections are sub-entries that open under it. */
-function Row({ e: first, tab }: { e: any; tab: string }) {
+function Row({ e, tab }: { e: any; tab: string }) {
   const { can, user } = useSession();
-  const [e, setE] = useState(first);
   const [open, setOpen] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const { data, error } = useApi(open ? `/entries/${e.id}?n=${e.adj_count}` : null);
@@ -165,7 +147,7 @@ function Row({ e: first, tab }: { e: any; tab: string }) {
           {e.adj_count > 0 && <div className="row-acts">
             <button className="pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="undo" size={14} /><b>{changed}</b> <span className="hide-s">{e.adj_count} {e.adj_count > 1 ? 'corrections' : 'correction'}</span> {open ? '▴' : '▾'}</button>
           </div>}
-          {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={({ label, ...net }) => { setE({ ...e, ...net }); setAdjusting(false); setOpen(true); }} />}
+          {adjusting && <AdjustModal entry={e} pricedByUser={isPriced(e)} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); setOpen(true); }} />}
         </td>
         {tab === 's1' && <td className="hide-m wraps">{e.supplier}</td>}{tab === 's0' && <td className="hide-s">{e.category}</td>}
         <td className="hide-m">{e.created_by_name}</td>

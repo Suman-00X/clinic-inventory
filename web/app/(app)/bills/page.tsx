@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
@@ -31,31 +31,13 @@ function Bills() {
   const [dates, setDates] = useKept('bills.dates', { from: params.get('from') ?? NO_DATES.from, to: params.get('to') ?? NO_DATES.to });
   const [by, setBy] = useKept('bills.by', params.get('by') ?? '');
   const [category, setCategory] = useKept('bills.category', '');
-  const [d, setD] = useState<any>(null);
-  const [error, setError] = useState('');
   const [paying, setPaying] = useState<any>(null);
   const [undo, setUndo] = useState<any>(null);
   const [cleared, setCleared] = useState(0);
-  const run = useRef(0);
-  const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['by', by], ['category', category], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
 
   const t = useTable('bills', COLS, '-date', query);
-  async function load() {
-    const id = ++run.current;
-    setLoading(true);
-    try {
-      const next = await api(`/bills?${query}&${t.query}`);
-      if (id !== run.current) return;
-      setD(next);
-      setError('');
-    } catch (e) {
-      if (id === run.current) setError((e as Error).message);
-    } finally {
-      if (id === run.current) setLoading(false);
-    }
-  }
-  useEffect(() => { void load(); }, [query, t.query]);
+  const { data: d, error, loading } = useApi(`/bills?${query}&${t.query}`);
   if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
@@ -99,8 +81,8 @@ function Bills() {
         )}
         <Pager page={t.page} total={d.total} onPage={t.go} />
       </div></LoadBox>
-      {paying && <PayModal pay={paying} today={d.today} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); void load(); }} />}
-      {undo && <UndoModal bill={undo} onClose={() => setUndo(null)} onSaved={() => { setUndo(null); void load(); }} />}
+      {paying && <PayModal pay={paying} today={d.today} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); }} />}
+      {undo && <UndoModal bill={undo} onClose={() => setUndo(null)} onSaved={() => { setUndo(null); }} />}
     </>
   );
 }

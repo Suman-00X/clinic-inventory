@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import Filters from '@/components/Filters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
@@ -9,7 +9,7 @@ import { categoryOptions } from '@/components/QuickAdd';
 import Loading, { LoadBox } from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
-import { api, useApi } from '@/lib/api';
+import { alertsSeen, api, useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
 import { dateTime, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -19,38 +19,23 @@ import { useTable } from '@/lib/table';
 const KINDS = [['', 'All'], ['higher', 'Price up'], ['lower', 'Price down'], ['changed', 'Corrected']] as const;
 
 export default function AlertsPage() {
-  const { can, refreshAlerts } = useSession();
+  const { can } = useSession();
   const { data: meta } = useApi('/meta');
   const [kind, setKind] = useKept('alerts.kind', '');
   const NONE = { category: '', material: '', supplier: '', by: '' };
   const [f, setF] = useKept('alerts.f', NONE);
   const [cleared, setCleared] = useState(0);
   const [dates, setDates] = useKept('alerts.dates', NO_DATES);
-  const [d, setD] = useState<any>(null);
-  const [error, setError] = useState('');
   // What was new when the page opened stays marked while you look at it.
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const run = useRef(0);
-  const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['kind', kind], ...Object.entries(f), ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
   const t = useTable('alerts', { at: 'Date' }, '-at', query);
-  async function load() {
-    const id = ++run.current;
-    setLoading(true);
-    try {
-      const next = await api(`/alerts?${query}&page=${t.page}`);
-      if (id !== run.current) return;
-      setD(next);
-      setFresh((o) => new Set([...o, ...next.items.filter((a: any) => a.unread).map((a: any) => a.key)]));
-      setError('');
-      if (next.counts.unread) await api('/alerts/seen', { body: { at: next.now } }).then(refreshAlerts);
-    } catch (e) {
-      if (id === run.current) setError((e as Error).message);
-    } finally {
-      if (id === run.current) setLoading(false);
-    }
-  }
-  useEffect(() => { if (can.alerts) void load(); }, [query, t.page]);
+  const { data: d, error, loading, previous, stale } = useApi(can.alerts ? `/alerts?${query}&page=${t.page}` : null);
+  useEffect(() => {
+    if (!d || previous || stale) return;
+    setFresh((o) => new Set([...o, ...d.items.filter((a: any) => a.unread).map((a: any) => a.key)]));
+    if (d.counts.unread) api('/alerts/seen', { body: { at: d.now } }).then(alertsSeen, () => {});
+  }, [d, previous, stale]);
   if (!can.alerts) return <Alert>You don't have permission to see alerts.</Alert>;
   const count = (k: string) => (d ? (k ? d.counts[k] : d.counts.higher + d.counts.lower + d.counts.changed) : 0);
   let lastDay = '';

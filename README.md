@@ -91,6 +91,7 @@ An admin is marked as one when added (`users.is_admin`), always has all five, an
 - **Sub-entries count on the day they are made**, so past periods never change. The entry itself always shows its net.
 - **Taking a product out never counts as money.** Its cost is stored with the entry, but not shown or added to any total.
 - **Lots.** Each product line of a bill creates a lot with its own expiry date. The earliest expiry goes first. A reason with `allow_expired` off (only "Used" by default) never takes expired stock.
+- **Loaded once.** Pages keep what they have loaded (TanStack Query, in `web/lib/api.ts`), so going back to a page or tab makes no API call. Saving anything loads it again. `GET /changes`, asked once a minute and when the browser tab is opened again, tells a page that someone else saved something. It reads the audit log, so **every new kind of save must write to the audit log**.
 - **Bills.** Lines saved together are one bill, owed to the person who added it. Each bill is paid back on its own (`POST /bills/:id/paid`). Only the paid columns can change, and every change is in the audit log.
 - **Filters.** Each list returns `facets`: for every dropdown, the values found in rows that match all the other filters.
 - **Normalized.** An entry points to its product, and the product to its category. Stock, net amounts and `adj_count` are stored totals kept by the app in the same database transaction. Indexes are in `006`.
