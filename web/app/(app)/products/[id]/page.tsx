@@ -10,6 +10,8 @@ import Loading from '@/components/Loader';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { cash, day, money, num } from '@/lib/format';
+import { Pager, SortBar, Th } from '@/components/Table';
+import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
@@ -18,6 +20,8 @@ export default function ProductPage() {
   // An expense such as rent has no stock or unit price: its transactions say it all.
   const expense = data && !data.product.unit;
   useEffect(() => { if (expense) router.replace(`/entries?material=${id}`); }, [expense]);
+  const cols: Cols = { date: ['Date', true], supplier: ['Supplier'], qty: ['Quantity', true], price: [`Per ${data?.product?.unit ?? 'unit'}`, true], change: ['Change', true], total: ['Total', true] };
+  const t = useTable(`product${id}`, cols, 'date');
   if (!data || expense) return error ? <Alert>{error}</Alert> : <Loading />;
   const { product: p, history } = data;
   const prices = history.map((h: any) => h.price);
@@ -40,9 +44,9 @@ export default function ProductPage() {
       </section>
       {history.length > 0 && (
         <section className="card table-wrap"><h2>Purchases</h2>
-          <table>
-            <thead><tr><th>Date</th><th className="hide-s">Supplier</th><th className="q">Quantity</th><th className="r">Per {p.unit}</th><th className="hide-s">Change</th><th className="r hide-s">Total</th></tr></thead>
-            <tbody>{[...history].reverse().map((h: any) => (
+          <SortBar t={t} /><table>
+            <thead><tr><Th t={t} k="date" /><Th t={t} k="supplier" className="hide-s" /><Th t={t} k="qty" className="q" /><Th t={t} k="price" className="r" /><Th t={t} k="change" className="hide-s" /><Th t={t} k="total" className="r hide-s" /></tr></thead>
+            <tbody>{paged(sorted<any>([...history].reverse(), t, { date: (h) => h.day, supplier: (h) => h.supplier, qty: (h) => h.qty, price: (h) => h.price, change: (h) => (h.previous !== null && h.price !== h.previous ? h.price - h.previous : null), total: (h) => h.amount }), t).map((h: any) => (
               <tr key={h.id}>
                 <td><Link href={`/entries/${h.id}`}>{day(h.day)}</Link><div className="show-s small">{h.supplier}</div></td>
                 <td className="hide-s">{h.supplier}</td>
@@ -53,6 +57,7 @@ export default function ProductPage() {
               </tr>
             ))}</tbody>
           </table>
+          <Pager page={t.page} total={history.length} onPage={t.go} />
         </section>
       )}
     </>

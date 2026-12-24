@@ -291,3 +291,22 @@ a.kpi { color: inherit; text-decoration: none; } .table-wrap tr:not(.sub) > td {
   .table-wrap th, .table-wrap td { padding-inline: .25rem; } .table-wrap :is(th, td):first-child, .table-wrap .lead { padding-left: .6rem; } .table-wrap :is(th, td):last-child { padding-right: .6rem; } .table-wrap th.q { padding-right: .25rem; }
 }
 @media (max-width: 340px) { .table-wrap table { font-size: .84rem; } .table-wrap th { font-size: .74rem; } }
+
+/* ---------- Products: one table for goods, one for expenses, with categories as headings inside ---------- */
+.two-tables { display: grid; gap: .75rem; align-items: start; } .two-tables > .card { margin: 0; } .two-tables h2 { font-size: 1.1rem; }
+.table-wrap .group > :is(th, td) { position: static; padding-block: .5rem; background: var(--brand-soft); color: var(--brand); font-size: .92rem; font-weight: 700; } .group .link.small { margin-left: .7rem; font-weight: 600; min-height: 32px; } .table-wrap .group > .acts { font-weight: 400; } .table-wrap .group > th { white-space: normal; } .group .link.small { white-space: nowrap; }
+@media (min-width: 1240px) { .two-tables { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); } .two-tables > :only-child { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .two-tables .acts .link { display: block; min-height: 30px; margin-left: auto; } }
+
+/* ---------- Sorting and pages ---------- */
+.sort { font: inherit; color: inherit; display: inline-flex; align-items: center; gap: .35rem; margin: -.4rem 0; padding: .4rem 0; border: 0; background: none; cursor: pointer; text-align: inherit; white-space: nowrap; } .sort:hover, .sort:is(.asc, .desc) { color: var(--ink); }
+.sort svg { flex: none; fill: currentColor; } .sort path { opacity: .3; } .sort:hover path { opacity: .55; } .sort:is(.asc, .desc) path { opacity: .15; } .sort.asc .up, .sort.desc .down { fill: var(--brand); opacity: 1; } :is(.r, .q) > .sort { flex-direction: row-reverse; }
+.sort-bar { display: none; }
+.pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; font-size: .9rem; font-variant-numeric: tabular-nums; } .table-wrap > .pager, .paged > .pager { margin: 0 !important; padding: .6rem 1.1rem; } .table-wrap > .pager { border-top: 1px solid var(--line); }
+.pager div, .pager div > span { display: flex; align-items: center; gap: .25rem; } .pager i { font-style: normal; color: var(--muted); padding: 0 .15rem; }
+.pager button { font: inherit; display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 .4rem; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--ink); cursor: pointer; } .pager button:hover:not(:disabled, [aria-current]) { background: var(--brand-soft); } .pager button[aria-current] { background: var(--brand); color: var(--surface); font-weight: 600; } .pager button:disabled { opacity: .3; cursor: default; } .pager .prev svg { transform: rotate(90deg); } .pager .next svg { transform: rotate(-90deg); }
+@media (max-width: 720px) {
+  .sort-bar { display: flex; gap: .5rem; } .sort-bar select { flex: 1; min-width: 0; min-height: 40px; } .sort-bar .btn { min-width: 44px; font-size: 1.1rem; } .table-wrap thead .sort svg { display: none; }
+  .table-wrap > .pager { padding: .6rem .85rem; } .pager button { min-width: 40px; height: 42px; }
+}
+@media (max-width: 385px) { .pager { justify-content: center; } .sort { white-space: normal; } .two-tables .acts .link + .link { margin-left: auto; } }

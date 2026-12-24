@@ -15,6 +15,8 @@ import { Alert, Field } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { ACTIONS, PERMISSIONS, dateTime } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { Pager, SortBar, Th } from '@/components/Table';
+import { paged, sorted, useTable, type Cols } from '@/lib/table';
 
 const TABS = ['Users and permissions', 'Take-out reasons', 'Organisation', 'Audit log'] as const;
 
@@ -36,7 +38,9 @@ function Settings() {
   );
 }
 
+const PEOPLE: Cols = { name: ['User'] };
 function Users() {
+  const t = useTable('users', PEOPLE, 'name');
   const { user } = useSession();
   const { data, error, reload } = useApi<any[]>('/users');
   const [edit, setEdit] = useState<any>(null);
@@ -64,14 +68,15 @@ function Users() {
       {added && <p className="done" role="status">{added.is_admin ? 'Admin added, with full access.' : 'User added. Now tick what they may do in the highlighted row.'}</p>}
       <Alert>{error || failed}</Alert>
       <table className="stack perms"><thead>
-        <tr><th>User</th>{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
-      </thead><tbody>{data?.map((u) => (
+        <tr><Th t={t} k="name" />{PERMISSIONS.map(([k, l, hint]) => <th key={k}><span className="th-info">{l}<Info about={l}>{hint}</Info></span></th>)}<th /></tr>
+      </thead><tbody>{paged(sorted(data ?? [], t, { name: (u) => u.name }), t).map((u) => (
         <tr key={u.id} className={added?.id === u.id ? 'is-target' : ''}>
           <td className="who"><b>{u.name}</b> <span className={`tag ${!u.active ? 'b' : u.role === 'Admin' ? 'g' : ['Manager', 'Admin*'].includes(u.role) ? 'o' : ''}`}>{u.active ? u.role : 'Disabled'}</span><div className="muted small">{u.username}{u.id === user.id && ' (you)'}</div></td>
           {PERMISSIONS.map(([k, l]) => <td key={k} className="tick"><label><input type="checkbox" aria-label={`${u.name}: ${l}`} checked={u.permissions.includes(k)} disabled={Boolean(saving) || u.is_admin} onChange={(e) => save(u, k, e.target.checked)} /><span className="show-s">{l}</span></label></td>)}
           <td className="r"><button className="link" onClick={() => setEdit(u)}>Edit</button></td>
         </tr>
       ))}</tbody></table>
+      <Pager page={t.page} total={data?.length ?? 0} onPage={t.go} />
       {edit && <RecordForm title={edit.id ? `Edit ${edit.username}` : 'Add user'} path={`/users${edit.id ? `/${edit.id}` : ''}`} method={edit.id ? 'PATCH' : 'POST'} fields={fields} record={edit} onClose={() => setEdit(null)} onSaved={(r) => { if (!edit.id) setAdded(r); setEdit(null); void reload(); }} />}
     </section>
   );
@@ -117,6 +122,7 @@ function Reasons() {
   );
 }
 
+const LOG: Cols = { when: ['When', true], who: ['Who'], action: ['Action'] };
 function Audit() {
   const NONE = { user: '', action: '', q: '' };
   const [f, setF] = useState(NONE);
@@ -133,13 +139,14 @@ function Audit() {
     const t = setTimeout(() => setF((o) => (o.q === typed.trim() ? o : { ...o, q: typed.trim() })), 300);
     return () => clearTimeout(t);
   }, [typed]);
-  async function load(before?: number) {
+  const t = useTable('audit', LOG, 'when', query);
+  async function load() {
     const id = ++run.current;
-    setLoading(!before);
+    setLoading(true);
     try {
-      const next = await api(`/audit?${query}${before ? `&before=${before}` : ''}`);
+      const next = await api(`/audit?${query}&${t.query}`);
       if (id !== run.current) return;
-      setD((o: any) => (before ? { ...next, items: [...o.items, ...next.items] } : next));
+      setD(next);
       setError('');
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
@@ -147,7 +154,7 @@ function Audit() {
       if (id === run.current) setLoading(false);
     }
   }
-  useEffect(() => { void load(); }, [query]);
+  useEffect(() => { void load(); }, [query, t.query]);
   return (
     <section className="card table-wrap"><h2>Audit log</h2>
       <Filters>
@@ -159,11 +166,11 @@ function Audit() {
       </Filters>
       <Alert>{error}</Alert>
       {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
-        <LoadBox busy={loading}><table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
+        <LoadBox busy={loading}><SortBar t={t} /><table className="stack"><thead><tr><Th t={t} k="when" /><Th t={t} k="who" /><Th t={t} k="action" /><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
           <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td>{ACTIONS[a.action] ?? a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k, v]) => k !== 'id' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') || 'none' : v}`).join(' · ')}</td></tr>
         ))}</tbody></table></LoadBox>
       )}
-      {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.at(-1).id)}>Load more</button></div>}
+      {d && <Pager page={t.page} total={d.total} onPage={t.go} />}
     </section>
   );
 }

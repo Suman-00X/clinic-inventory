@@ -17,12 +17,16 @@ import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
 import { cash, day, isPriced, kindOf, money, nameOf, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { Pager, SortBar, Th } from '@/components/Table';
+import { useTable, type Cols } from '@/lib/table';
 
 const KEYS = ['q', 'type', 'reason', 'stocked', 'by', 'category', 'material', 'supplier', 'adjusted', 'proof', 'from', 'to'];
 
 export default function EntriesPage() {
   return <Suspense><Entries /></Suspense>;
 }
+
+const COLS: Cols = { serial: ['No.', true], date: ['Date', true], product: ['Product'], type: ['Type'], by: ['Added by'], qty: ['Quantity', true], price: ['Price', true] };
 
 function Entries() {
   const { can } = useSession();
@@ -31,9 +35,8 @@ function Entries() {
   const { data: meta } = useApi('/meta');
   const [rows, setRows] = useState<any[] | null>(null);
   const [facets, setFacets] = useState<Record<string, string[]> | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
-  const [more, setMore] = useState(false);
   const [cleared, setCleared] = useState(0);
   const run = useRef(0);
   const [loading, setLoading] = useState(false);
@@ -42,24 +45,24 @@ function Entries() {
   // A clicked name can change the search from outside the box.
   useEffect(() => setQ(params.get('q') ?? ''), [params.get('q')]);
 
-  async function load(after?: string) {
-    const id = after ? run.current : ++run.current;
-    if (after) setMore(true); else setLoading(true);
+  const t = useTable('entries', COLS, 'date', filter);
+  async function load() {
+    const id = ++run.current;
+    setLoading(true);
     try {
-      const d = await api(`/entries?${filter}${after ? `&cursor=${after}` : ''}`);
+      const d = await api(`/entries?${filter}&${t.query}`);
       if (id !== run.current) return;
-      setRows((r) => (after ? [...(r ?? []), ...d.items] : d.items));
-      if (d.facets) setFacets(d.facets);
-      setCursor(d.nextCursor);
+      setRows(d.items);
+      setFacets(d.facets);
+      setTotal(d.total);
       setError('');
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
     } finally {
       if (id === run.current) setLoading(false);
-      setMore(false);
     }
   }
-  useEffect(() => { void load(); }, [filter]);
+  useEffect(() => { void load(); }, [filter, t.query]);
 
   const set = (k: string, v: string) => setAll({ [k]: v });
   const setAll = (values: Record<string, string>) => {
@@ -99,12 +102,12 @@ function Entries() {
       <Alert>{error}</Alert>
       <LoadBox busy={loading && Boolean(rows)}><div className="card table-wrap">
         {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
-          <table>
-            <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th className="lead">Product</th><th className="hide-s">Type</th><th className="hide-m">Added by</th><th className="q hide-s">Quantity</th><th className="r">Price</th><th><span className="sr">Correct</span></th></tr></thead>
+          <><SortBar t={t} /><table>
+            <thead><tr><Th t={t} k="serial" className="hide-s" /><Th t={t} k="date" className="hide-s" /><Th t={t} k="product" className="lead" /><Th t={t} k="type" className="hide-s" /><Th t={t} k="by" className="hide-m" /><Th t={t} k="qty" className="q hide-s" /><Th t={t} k="price" className="r" /><th><span className="sr">Correct</span></th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
-          </table>
+          </table></>
         )}
-        {cursor && <div className="actions"><button className="btn" disabled={more} onClick={() => load(cursor)}>{more ? 'Loading…' : 'Load more'}</button></div>}
+        <Pager page={t.page} total={total} onPage={t.go} />
       </div></LoadBox>
     </>
   );

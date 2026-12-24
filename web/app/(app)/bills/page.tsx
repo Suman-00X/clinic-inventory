@@ -13,6 +13,10 @@ import { api, useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
 import { MODES, cash, day, money } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { Pager, SortBar, Th } from '@/components/Table';
+import { useTable, type Cols } from '@/lib/table';
+
+const COLS: Cols = { serial: ['Bill', true], date: ['Date', true], by: ['Paid by'], amount: ['Amount', true], status: ['Status', true] };
 
 export default function BillsPage() {
   return <Suspense><Bills /></Suspense>;
@@ -36,13 +40,14 @@ function Bills() {
   const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['status', status === 'all' ? '' : status], ['supplier', supplier], ['by', by], ['category', category], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
 
-  async function load(cursor?: string) {
+  const t = useTable('bills', COLS, 'date', query);
+  async function load() {
     const id = ++run.current;
-    setLoading(!cursor);
+    setLoading(true);
     try {
-      const next = await api(`/bills?${query}${cursor ? `&cursor=${cursor}` : ''}`);
+      const next = await api(`/bills?${query}&${t.query}`);
       if (id !== run.current) return;
-      setD((o: any) => (cursor ? { ...next, items: [...o.items, ...next.items] } : next));
+      setD(next);
       setError('');
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
@@ -50,7 +55,7 @@ function Bills() {
       if (id === run.current) setLoading(false);
     }
   }
-  useEffect(() => { void load(); }, [query]);
+  useEffect(() => { void load(); }, [query, t.query]);
   if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
@@ -75,8 +80,8 @@ function Bills() {
       )}
       <LoadBox busy={loading}><div className="card table-wrap">
         {!d.items.length ? <p className="muted">{status === 'unpaid' ? 'Nothing to pay back.' : 'No bills match.'}</p> : (
-          <table>
-            <thead><tr><th className="hide-s">Bill</th><th className="hide-s">Date</th><th className="lead">Paid by</th><th className="hide-s">Items</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
+          <><SortBar t={t} /><table>
+            <thead><tr><Th t={t} k="serial" className="hide-s" /><Th t={t} k="date" className="hide-s" /><Th t={t} k="by" className="lead" /><th className="hide-s">Items</th><Th t={t} k="amount" className="r" /><Th t={t} k="status" className="r" /></tr></thead>
             <tbody>{d.items.map((b: any) => (
               <tr key={b.id}>
                 <td className="hide-s"><Link href={`/entries/${b.lines[0].id}`}>#{b.serial}</Link></td><td className="hide-s nowrap">{day(b.bill_date)}</td>
@@ -92,9 +97,9 @@ function Bills() {
                 </td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></>
         )}
-        {d.nextCursor && <div className="actions"><button className="btn" onClick={() => load(d.nextCursor)}>Load more</button></div>}
+        <Pager page={t.page} total={d.total} onPage={t.go} />
       </div></LoadBox>
       {paying && <PayModal pay={paying} today={d.today} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); void load(); }} />}
       {undo && <UndoModal bill={undo} onClose={() => setUndo(null)} onSaved={() => { setUndo(null); void load(); }} />}

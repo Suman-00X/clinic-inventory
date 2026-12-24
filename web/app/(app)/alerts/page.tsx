@@ -13,6 +13,8 @@ import { api, useApi } from '@/lib/api';
 import { useKept } from '@/lib/back';
 import { dateTime, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { Pager } from '@/components/Table';
+import { useTable } from '@/lib/table';
 
 const KINDS = [['', 'All'], ['higher', 'Price up'], ['lower', 'Price down'], ['changed', 'Corrected']] as const;
 
@@ -31,13 +33,14 @@ export default function AlertsPage() {
   const run = useRef(0);
   const [loading, setLoading] = useState(false);
   const query = new URLSearchParams([['kind', kind], ...Object.entries(f), ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
-  async function load(offset = 0) {
+  const t = useTable('alerts', { at: ['Date', true] }, 'at', query);
+  async function load() {
     const id = ++run.current;
-    setLoading(!offset);
+    setLoading(true);
     try {
-      const next = await api(`/alerts?${query}&offset=${offset}`);
+      const next = await api(`/alerts?${query}&page=${t.page}`);
       if (id !== run.current) return;
-      setD((o: any) => (offset ? { ...next, items: [...o.items, ...next.items] } : next));
+      setD(next);
       setFresh((o) => new Set([...o, ...next.items.filter((a: any) => a.unread).map((a: any) => a.key)]));
       setError('');
       if (next.counts.unread) await api('/alerts/seen', { body: { at: next.now } }).then(refreshAlerts);
@@ -47,12 +50,12 @@ export default function AlertsPage() {
       if (id === run.current) setLoading(false);
     }
   }
-  useEffect(() => { if (can.alerts) void load(); }, [query]);
+  useEffect(() => { if (can.alerts) void load(); }, [query, t.page]);
   if (!can.alerts) return <Alert>You don't have permission to see alerts.</Alert>;
   const count = (k: string) => (d ? (k ? d.counts[k] : d.counts.higher + d.counts.lower + d.counts.changed) : 0);
   let lastDay = '';
   return (
-    <div>
+    <div className="paged">
       <div className="head"><h1>Alerts</h1>{fresh.size > 0 && <span className="tag new">{fresh.size} new</span>}</div>
       <div className="chips" role="group" aria-label="Kind of alert">{KINDS.map(([k, l]) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{l} <span>{num(count(k))}</span></button>)}</div>
       <Filters>
@@ -69,7 +72,7 @@ export default function AlertsPage() {
         const heading = date !== lastDay && (lastDay = date);
         return <li key={a.key}>{heading && <h2 className="feed-day">{heading}</h2>}<Item a={a} fresh={fresh.has(a.key)} /></li>;
       })}</ul></LoadBox>
-      {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.length)}>Show older alerts</button></div>}
+      {d && <Pager page={t.page} total={d.total} onPage={t.go} />}
     </div>
   );
 }
