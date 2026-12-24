@@ -2,6 +2,8 @@
 
 Stock and money tracking for a medical office at one location. Express + PostgreSQL API, Next.js web app, both TypeScript.
 
+**Using the app?** See the [user guide](USER_GUIDE.md) for clinic staff. This page covers setup and hosting.
+
 ## Run it
 
 Needs Node 20.9+ and PostgreSQL 14+.
