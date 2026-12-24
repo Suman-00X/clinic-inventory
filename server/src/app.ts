@@ -9,9 +9,11 @@ import { entriesRouter } from './entries.ts';
 import { HttpError } from './lib.ts';
 import { mastersRouter } from './masters.ts';
 import { proofsRouter } from './proofs.ts';
+import { requestTiming } from './timing.ts';
 
 export const app = express();
 app.disable('x-powered-by');
+app.use('/api', requestTiming);
 app.use(helmet());
 app.use(express.json({ limit: '200kb' }));
 app.use(cookieParser());

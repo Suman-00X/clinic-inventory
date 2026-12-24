@@ -67,3 +67,7 @@ A reversal needs the same permission as the entry it changes. The list is `PERMI
 - **Dues** = net purchases − net payments, per supplier. Paying more than is due shows as an advance.
 - **Financial year** is April to March. A running period is compared with the same number of days of the previous one.
 - Money is stored as whole paise.
+
+## Speed and logs
+
+The API logs one line per request, for example `[api] GET /api/stock 200 total=12ms db=9ms app=3ms queries=2`, with `SLOW` above 500 ms. `db` is time spent waiting for the database and `app` is everything else. At startup, `[db] round trip` shows the network delay to the database: it should be under 5 ms. If it is over 50 ms, the API and database are in different regions.

@@ -51,6 +51,13 @@ test('users, categories, audit log and exports are restricted; reading is not', 
   for (const p of ['/dashboard', '/entries', '/stock', '/suppliers', '/meta']) assert.equal((await as.viewer.get(p)).status, 200, p);
 });
 
+test('timing is reported, and sign-in is checked only once per request', async () => {
+  for (const [path, queries] of [['/stock', 2], ['/meta', 5], ['/dashboard', 9]] as const) {
+    const t = (await as.viewer.raw(path)).headers.get('server-timing')!;
+    assert.match(t, new RegExp(`^db;dur=[\\d.]+;desc="${queries} queries", app;dur=[\\d.]+$`), path);
+  }
+});
+
 test('nothing but health and login works signed out', async () => {
   for (const p of ['/dashboard', '/entries', '/stock', '/suppliers', '/meta', '/users', '/audit', '/export/ledger', '/auth/me', '/proofs/x'])
     assert.equal((await fetch(s.base + p)).status, 401, p);

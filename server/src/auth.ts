@@ -50,6 +50,7 @@ const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/' } as const;
 
 export const requireAuth: RequestHandler = async (req, _res, next) => {
+  if (req.user) return next(); // already checked by an earlier router
   const token = req.cookies?.[COOKIE];
   const user =
     typeof token === 'string' &&
