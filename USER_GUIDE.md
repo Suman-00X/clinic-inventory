@@ -85,6 +85,10 @@ Choose **Take out** when something leaves the shelf. Tap the category and the pr
 - Expired stock can't be **Used**. Take it out as **Wastage**.
 - If the shelf has less than the app says, take the difference out with a reason such as "Count shortage". If it has more, look for a wrong transaction and correct it.
 
+**Sorting and pages:** click a column heading to sort by it, and again to reverse it. The arrow shows the direction: up for lowest first, down for highest first. On a phone, use **Sort** above the list. Lists show 20 rows at a time, with page numbers at the bottom.
+
+**Products** are in two tables, **Physical goods** and **Other expenses**, grouped by category.
+
 **Chose the wrong thing?** Double-click (or double-tap) anything selected in **Add expense** or **Take out** to unselect it. For a supplier on a phone, open the list and tap the same one again.
 
 ## Paying people back
