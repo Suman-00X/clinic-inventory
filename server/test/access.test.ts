@@ -65,7 +65,7 @@ test('users, audit log and exports are restricted; reading is not', async () => 
 });
 
 test('timing is reported, and sign-in is checked only once per request', async () => {
-  for (const [path, queries] of [['/stock', 2], ['/meta', 7], ['/dashboard', 9]] as const) {
+  for (const [path, queries] of [['/stock', 2], ['/meta', 7], ['/dashboard', 10]] as const) {
     const t = (await as.viewer.raw(path)).headers.get('server-timing')!;
     assert.match(t, new RegExp(`^db;dur=[\\d.]+;desc="${queries} queries", app;dur=[\\d.]+$`), path);
   }

@@ -46,7 +46,7 @@ dashboardRouter.get('/dashboard', async (req, res) => {
   const now = today();
   const { period, range, previous, buckets } = choosePeriod(req.query, now);
 
-  const [current, before, trend, byCategory, used, stock, bills, toPay, expiring] = await Promise.all([
+  const [current, before, trend, byCategory, byPerson, used, stock, bills, toPay, expiring] = await Promise.all([
     totals(range.from, range.to),
     totals(previous.from, previous.to),
     many(
@@ -61,6 +61,13 @@ dashboardRouter.get('/dashboard', async (req, res) => {
       pool,
       `SELECT c.id, c.name, sum(l.amount) AS amount FROM ledger l JOIN categories c ON c.id = l.category_id
         WHERE l.day BETWEEN $1 AND $2 AND l.type = 'purchase' GROUP BY c.id HAVING sum(l.amount) <> 0 ORDER BY amount DESC`,
+      [range.from, range.to],
+    ),
+    // By who bought, so a correction made by someone else still counts for the buyer.
+    many(
+      pool,
+      `SELECT u.id, u.name, sum(l.amount) AS amount FROM ledger l JOIN entries e ON e.id = l.entry_id JOIN users u ON u.id = e.created_by
+        WHERE l.day BETWEEN $1 AND $2 AND l.type = 'purchase' GROUP BY u.id HAVING sum(l.amount) <> 0 ORDER BY amount DESC, u.name`,
       [range.from, range.to],
     ),
     many(
@@ -101,7 +108,7 @@ dashboardRouter.get('/dashboard', async (req, res) => {
   res.json({
     today: now, period, range, previous, totals: current, before,
     trend: buckets.map((b, i) => ({ ...b, stocked: trend[i].stocked, other: trend[i].other })),
-    byCategory, used, expiring, bills,
+    byCategory, byPerson, used, expiring, bills,
     toPay: { total: toPay[0]?.total ?? 0, bills: toPay[0]?.bills ?? 0, items: toPay },
     stockValue: stock.reduce((s, m) => s + m.value, 0),
     // Expired stock can't be used, so it doesn't count towards the level.

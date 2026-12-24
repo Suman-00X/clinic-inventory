@@ -134,6 +134,8 @@ The **i** next to any figure explains it. Switch the chart between **Bars** and 
 
 The small text compares with the period before. If the current period isn't over, it compares the same number of days. Custom dates are compared with the same number of days just before them.
 
+**Spent by each person** shows how much each person spent in the chosen dates. Click a name to see what they bought.
+
 **Check these two lists every day:** *Low stock* (time to reorder) and *Expiring within 90 days*. Take expired batches out as wastage.
 
 ## Alerts and prices

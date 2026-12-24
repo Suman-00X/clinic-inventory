@@ -6,6 +6,7 @@ import { DateInputs, NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
 import Info from '@/components/Info';
 import { EntryButtons } from '@/components/InventoryTabs';
+import Loading from '@/components/Loader';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -38,7 +39,7 @@ export default function Dashboard() {
   const [dates, setDates] = useState(NO_DATES);
   const custom = period === 'custom';
   const { data: d, error, loading } = useApi(`/dashboard?period=${period}${custom ? `&from=${dates.from}&to=${dates.to}` : date ? `&date=${date}` : ''}`);
-  if (!d) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
 
   const choose = (k: string) => {
     // Custom starts from the dates on screen.
@@ -101,6 +102,7 @@ export default function Dashboard() {
 
       <div className="grid2">
         <section className="card"><Title info="Total expenses of the period, split by category. Click one to see its transactions.">Expenses by category</Title><RankBars rows={d.byCategory.map((c: any) => ({ ...c, href: `${bought}&category=${c.id}` }))} empty="Nothing bought in this period." /></section>
+        <section className="card"><Title info="Total expenses of the period, split by the person who added them, whether paid back or not. Click a person to see their transactions.">Spent by each person</Title><RankBars rows={d.byPerson.map((u: any) => ({ ...u, href: `${bought}&by=${u.id}` }))} empty="Nothing bought in this period." /></section>
         <section className="card"><Title info="Products taken out the most times in this period, with the quantity used. Quantity in red went out for another reason, such as wastage.">Taken out most often</Title>
           {d.used.length ? <ul className="plain">{d.used.map((m: any) => (
             <li key={m.id}><Link href={`/products/${m.id}`}>{m.name}</Link><Link className="nowrap plain-link" href={`/entries?type=use&material=${m.id}&${inDates}`}>{num(m.used)} {m.unit}{m.lost > 0 && <span className="bad small"> + {num(m.lost)} wasted or other</span>}</Link></li>

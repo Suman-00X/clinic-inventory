@@ -292,6 +292,11 @@ test('alerts are unread until opened, and never for what you did yourself', asyn
   assert.deepEqual([mine.bills, mine.total], [1, 2900]);
   const all = (await c.get('/dashboard')).body.toPay;
   assert.ok(all.bills > 1 && all.items.some((x: any) => x.name === owed.name && x.due === 2900));
+  // Spending by person adds up to the period's total, and follows its dates.
+  const d = (await c.get(`/dashboard?period=custom&from=${today}&to=${today}`)).body;
+  assert.equal(d.byPerson.find((x: any) => x.name === owed.name).amount, 2900);
+  assert.equal(d.byPerson.reduce((n: number, x: any) => n + x.amount, 0), d.totals.stocked + d.totals.other);
+  assert.deepEqual((await c.get(`/dashboard?period=custom&from=${day(-650)}&to=${day(-649)}`)).body.byPerson, []);
   // The person is paid back for all their bills at once, but only the total the admin saw.
   const pay = { userId: owed.id, total: owed.due, paidOn: today, proofId: (await c.upload(PNG)).body.id };
   const second = await buyer.send('/entries', { type: 'purchase', date: today, supplierId: supplier, proofId: (await buyer.upload(PNG)).body.id, lines: [{ materialId: m, qty: '1', amount: '30' }] });
