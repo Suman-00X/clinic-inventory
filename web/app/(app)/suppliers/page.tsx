@@ -7,6 +7,7 @@ import DeleteModal from '@/components/DeleteModal';
 import Icon from '@/components/Icon';
 import InventoryTabs from '@/components/InventoryTabs';
 import QuickAdd from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { facets, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
@@ -24,7 +25,7 @@ export default function SuppliersPage() {
   const [edit, setEdit] = useState<any>(null);
   const [del, setDel] = useState<any>(null);
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
-  if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
   const { rows, allowed } = facets(data.filter((s) => `${s.name} ${s.phone ?? ''} ${s.gstin ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())), { status: (s: any) => [s.active ? 'on' : 'off'] }, { status });
   return (
     <>
@@ -39,7 +40,7 @@ export default function SuppliersPage() {
       <div className="card table-wrap">
         {!rows.length ? <p className="muted">{data.length ? 'No suppliers match.' : 'No suppliers yet.'}</p> : (
           <table>
-            <thead><tr><th>Supplier</th><th className="r">{range ? 'Bought in these dates' : 'Bought so far'}</th><th className="r hide-s">Bills</th><th className="hide-s">Last purchase</th><th /></tr></thead>
+            <thead><tr><th>Supplier</th><th className="r">Bought</th><th className="r hide-s">Bills</th><th className="hide-s">Last purchase</th><th /></tr></thead>
             <tbody>{rows.map((s) => (
               <tr key={s.id}>
                 <td><Link href={`/entries?supplier=${s.id}${range.replace('?', '&')}`}>{s.name}</Link> {!s.active && <span className="tag">Inactive</span>}<div className="muted small">{[s.phone, s.gstin].filter(Boolean).join(' · ')}</div></td>

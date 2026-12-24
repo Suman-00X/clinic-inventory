@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import { categoryOptions } from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -44,7 +45,7 @@ function Bills() {
     }
   }
   useEffect(() => { void load(); }, [query]);
-  if (!d) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!d) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
       <div className="head"><div><h1>Bills to pay back</h1><p className="muted">Whoever added a bill has already paid the supplier, so the money goes back to that person.</p></div>{can.export && <a className="btn" href={`/api/export/bills${dateQuery(dates)}`}>Export</a>}</div>

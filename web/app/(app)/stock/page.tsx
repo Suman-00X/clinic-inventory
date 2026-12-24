@@ -5,6 +5,7 @@ import { Fragment, Suspense, useState } from 'react';
 import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { NO_DATES, dateQuery } from '@/components/DateFilter';
 import InventoryTabs from '@/components/InventoryTabs';
+import Loading from '@/components/Loader';
 import Select, { facets, toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
@@ -26,7 +27,7 @@ function Stock() {
   const [status, setStatus] = useState(useSearchParams().get('low') === '1' ? 'low' : '');
   const [cleared, setCleared] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
-  if (!data || !meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!data || !meta) return error ? <Alert>{error}</Alert> : <Loading />;
 
   const cats = meta.categories.filter((c: any) => c.stocked);
   const isLow = (m: any) => m.active && m.min_stock > 0 && m.on_hand - m.expired <= m.min_stock;
@@ -74,7 +75,7 @@ function Stock() {
 
 function Lots({ id, unit }: { id: number; unit: string }) {
   const { data, error } = useApi<any[]>(`/stock/${id}/lots`);
-  if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
   if (!data.length) return <p className="muted">No stock in hand.</p>;
   return (
     <ul className="plain">{data.map((l) => (

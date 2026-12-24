@@ -7,6 +7,7 @@ import Icon from '@/components/Icon';
 import Info from '@/components/Info';
 import QuickAdd from '@/components/QuickAdd';
 import RecordForm, { type FieldDef } from '@/components/RecordForm';
+import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert, Field, Modal } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -161,7 +162,7 @@ function Audit() {
         <ClearFilters count={[...Object.values(f), dates.from || dates.to].filter(Boolean).length} onClear={() => { setF(NONE); setTyped(''); setDates(NO_DATES); setCleared(cleared + 1); }} />
       </div>
       <Alert>{error}</Alert>
-      {!d ? !error && <p className="muted">Loading…</p> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
+      {!d ? !error && <Loading rows /> : !d.items.length ? <p className="muted">Nothing matches these filters.</p> : (
         <table className="stack"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>{d.items.map((a: any) => (
           <tr key={a.id}><td className="nowrap">{dateTime(a.created_at)}</td><td>{a.user_name}</td><td>{ACTIONS[a.action] ?? a.action}</td><td className="small muted">{Object.entries(a.detail).filter(([k, v]) => k !== 'id' && v !== null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') || 'none' : v}`).join(' · ')}</td></tr>
         ))}</tbody></table>

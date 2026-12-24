@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import AdjustModal from '@/components/AdjustModal';
 import Icon from '@/components/Icon';
 import Calculation from '@/components/Calculation';
+import Loading from '@/components/Loader';
 import { Alert, ProofThumb } from '@/components/ui';
 import { useApi } from '@/lib/api';
 import { MODES, dateTime, day, isPriced, kindOf, money, nameOf } from '@/lib/format';
@@ -23,7 +24,7 @@ function Entry() {
   const [done, setDone] = useState('');
   // From an alert: bring the reversal into view.
   useEffect(() => { if (data && target) document.getElementById(`adj-${target}`)?.scrollIntoView({ block: 'center' }); }, [Boolean(data), target]);
-  if (!data) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />;
   const { entry: e, adjustments, related, bill, proofTypes, permission, pricedByUser } = data;
   const proofs = [
     ...(e.proof_id ? [{ id: e.proof_id, label: 'Bill' }] : []),

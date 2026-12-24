@@ -6,6 +6,7 @@ import DeleteModal from '@/components/DeleteModal';
 import Icon from '@/components/Icon';
 import InventoryTabs from '@/components/InventoryTabs';
 import QuickAdd, { categoryOptions, type Kind } from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { facets, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { useApi } from '@/lib/api';
@@ -21,7 +22,7 @@ export default function ProductsPage() {
   const [edit, setEdit] = useState<{ kind: Kind; record?: any } | null>(null);
   const [del, setDel] = useState<{ kind: 'category' | 'product'; row: any } | null>(null);
   if (!can.view) return <Alert>You don't have permission to see this list.</Alert>;
-  if (!meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   const Change = ({ kind, row }: { kind: 'category' | 'product'; row: any }) => <span className="row nowrap">{can.lists && <button className="link" onClick={() => setEdit({ kind, record: row })}>Edit</button>}{can.lists && <button className="link bad" onClick={() => setDel({ kind, row })}>Delete</button>}</span>;
   const has = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
   const nameOf = (id: number) => meta.categories.find((c: any) => c.id === id)?.name ?? '';

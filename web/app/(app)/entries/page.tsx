@@ -9,6 +9,7 @@ import DateFilter, { type Dates } from '@/components/DateFilter';
 import { EntryButtons } from '@/components/InventoryTabs';
 import Icon from '@/components/Icon';
 import { categoryOptions } from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -93,7 +94,7 @@ function Entries() {
       </div>
       <Alert>{error}</Alert>
       <div className="card table-wrap">
-        {!rows ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
+        {!rows ? <Loading rows /> : !rows.length ? <p className="muted">{filter ? 'No transactions match these filters.' : 'No transactions yet.'}</p> : (
           <table>
             <thead><tr><th className="hide-s">No.</th><th className="hide-s">Date</th><th>What</th><th className="r hide-s">Quantity</th><th className="r">Price</th></tr></thead>
             <tbody>{rows.map((e) => <Row key={e.id} e={e} />)}</tbody>
@@ -138,7 +139,7 @@ function Row({ e: first }: { e: any }) {
       </tr>
       {open && (
         <tr className="sub"><td colSpan={5}>
-          {error ? <Alert>{error}</Alert> : !data ? 'Loading…' : <Calculation entry={data.entry} adjustments={data.adjustments} />}
+          {error ? <Alert>{error}</Alert> : !data ? <Loading rows /> : <Calculation entry={data.entry} adjustments={data.adjustments} />}
           <Link className="small" href={`/entries/${e.id}`}>Full details</Link>
         </td></tr>
       )}

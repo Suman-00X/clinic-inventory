@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import Icon from '@/components/Icon';
 import QuickAdd from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { toOptions } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, RequiredNote, Star, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -21,7 +22,7 @@ function Use() {
   const [saved, setSaved] = useState<{ id: number; serial: number }[]>([]);
   const { data: meta, error, reload } = useApi('/meta');
   if (!can.use) return <Alert>You don't have permission to take products out.</Alert>;
-  if (!meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
       <header className="hero out"><span className="hero-icon"><Icon name="out" size={28} /></span><div><h1>Take out</h1><p>Take a product from the inventory. Only the quantity goes down; no price is counted.</p></div></header>

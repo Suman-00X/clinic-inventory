@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import Icon from '@/components/Icon';
 import QuickAdd, { categoryOptions, type Kind } from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { toOptions } from '@/components/Select';
 import { Alert, Field, Modal, ProofInput, RequiredNote, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -24,7 +25,7 @@ function Add() {
   const [saved, setSaved] = useState<{ id: number; serial: number }[]>([]);
   const { data: meta, error, reload } = useApi('/meta');
   if (!can.purchase) return <Alert>You don't have permission to add expenses.</Alert>;
-  if (!meta) return error ? <Alert>{error}</Alert> : <p className="muted">Loading…</p>;
+  if (!meta) return error ? <Alert>{error}</Alert> : <Loading />;
   return (
     <>
       <header className="hero add"><span className="hero-icon"><Icon name="plus" size={28} /></span><div><h1>Add expense</h1><p>Record a bill for products, repairs, rent or anything else you paid for.</p></div></header>

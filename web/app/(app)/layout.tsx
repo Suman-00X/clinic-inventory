@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/Icon';
+import { LoaderRing } from '@/components/Loader';
 import { Alert, Field, Modal } from '@/components/ui';
 import { api } from '@/lib/api';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -28,7 +29,7 @@ function Side() {
   );
   return (
     <aside className="side">
-      <Link className="brand" href="/"><span>Welcome <b>{user.name}</b> <span className="muted">({user.role})</span></span>{hospital && <span className="hospital">{hospital}</span>}</Link>
+      <Link className="brand" href="/"><LoaderRing letter={user.name.charAt(0).toUpperCase()} /><span>Welcome <b>{user.name}</b> <span className="muted">({user.role})</span>{hospital && <span className="hospital">{hospital}</span>}</span></Link>
       <nav aria-label="Main">{links.map(([h, l, icon, also]) => (
         <Link key={h} href={h} aria-current={under(h) || also.some(under) ? 'page' : undefined}>
           <span className="nav-icon"><Icon name={icon} />{h === '/alerts' && unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}<span className="sr"> new</span></span>}</span>{l}

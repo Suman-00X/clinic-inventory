@@ -5,6 +5,7 @@ import ClearFilters from '@/components/ClearFilters';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
 import Icon from '@/components/Icon';
 import { categoryOptions } from '@/components/QuickAdd';
+import Loading from '@/components/Loader';
 import Select, { toOptions, within } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
@@ -56,7 +57,7 @@ export default function AlertsPage() {
         <ClearFilters count={[kind, ...Object.values(f), dates.from || dates.to].filter(Boolean).length} onClear={() => { setKind(''); setF(NONE); setDates(NO_DATES); setCleared(cleared + 1); }} />
       </div>
       <Alert>{error}</Alert>
-      {!d ? <p className="muted">Loading…</p> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'Nothing yet. You will see price changes and corrected transactions here.'}</p></section>}
+      {!d ? <Loading rows /> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'Nothing yet. You will see price changes and corrected transactions here.'}</p></section>}
       <ul className="feed">{d?.items.map((a: any) => {
         const date = dateTime(a.at).split(',')[0];
         const heading = date !== lastDay && (lastDay = date);
