@@ -82,18 +82,18 @@ The admin ticks what each user may do in **Settings → Users and permissions**.
 | `alerts` | Price changes and corrections, with a personal unread count |
 | `export` | CSV files |
 
-An admin is marked as one when added (`users.is_admin`), always has all five, and alone can mark bills as paid back, correct other people's transactions, manage users, reasons and the organisation name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin\* (all five, not an admin), Admin. Otherwise only the person who added a transaction can reverse or correct it, and they still need that permission.
+An admin is marked as one when added (`users.is_admin`), always has all five, and alone can mark bills as paid back, correct other people's transactions, manage users, reasons and the organisation name, and see the audit log. `roleOf()` in `server/src/auth.ts` names every combination: Read only, Purchaser, Staff, Storekeeper, Manager, Admin\* (all five, not an admin), Admin. Otherwise only the person who added a transaction can correct it, and they still need that permission.
 
 ## How it works
 
 - **Two kinds of transaction** (`entries` in the code). `purchase` adds products, or an expense in a category not kept in the inventory; `use` takes products out for a reason. Inventory = added − taken out.
-- **Permanent.** Database triggers block editing and deleting. The only change is a numbered sub-entry, such as `#12.1`: a reversal (−) or a correction (+).
+- **Permanent.** Database triggers block editing and deleting. The only change is a numbered sub-entry, such as `#12.1`: a correction holding the signed difference (`-5` or `5`).
 - **Sub-entries count on the day they are made**, so past periods never change. The entry itself always shows its net.
 - **Taking a product out never counts as money.** Its cost is stored with the entry, but not shown or added to any total.
-- **Batches.** Each product line of a bill creates a batch. The earliest expiry goes first. A reason with `allow_expired` off (only "Used" by default) never takes expired stock.
+- **Lots.** Each product line of a bill creates a lot with its own expiry date. The earliest expiry goes first. A reason with `allow_expired` off (only "Used" by default) never takes expired stock.
 - **Bills.** Lines saved together are one bill, owed to the person who added it. Paying back marks one bill, or all of one person's (`POST /bills/pay-back`). Only the paid columns can change, and every change is in the audit log.
 - **Filters.** Each list returns `facets`: for every dropdown, the values found in rows that match all the other filters.
-- **Normalized.** An entry points to its product, and the product to its category; the supplier's bill number is on the bill. Stock, net amounts and `adj_count` are stored totals kept by the app in the same database transaction. Indexes are in `006`.
+- **Normalized.** An entry points to its product, and the product to its category. Stock, net amounts and `adj_count` are stored totals kept by the app in the same database transaction. Indexes are in `006`.
 - **Price history** is net amount ÷ net quantity per purchase. A price alert is any purchase whose price per unit differs from the one before. Alerts are computed, not stored; `users.alerts_seen_at` decides what is unread.
 - **Financial year** is April to March. A running period is compared with the same number of days of the previous one.
 - Money is stored as whole paise.

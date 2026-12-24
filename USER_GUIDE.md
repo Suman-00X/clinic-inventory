@@ -17,7 +17,7 @@ A guide for clinic staff. For installation and hosting, see [README.md](README.m
 
 ## The one rule to know
 
-**Saved transactions can't be edited or deleted, by anyone.** You always see a "Check before saving" screen, so read it before you confirm. If something is still wrong, [reverse it](#fixing-a-mistake). The admin gets an alert for every reversal.
+**Saved transactions can't be edited or deleted, by anyone.** You always see a "Check before saving" screen, so read it before you confirm. If something is still wrong, [correct it](#fixing-a-mistake). The admin gets an alert for every correction.
 
 In every form, a red **\*** marks what must be filled in. Every dropdown has a search box.
 
@@ -65,23 +65,23 @@ The admin ticks up to five boxes for each person. The ticks decide the role, whi
 
 Choose **Add expense** on the Dashboard, Inventory or Transactions when a bill arrives.
 
-1. **Who did you pay?** Choose the supplier and bill date. If the supplier isn't listed, choose **+ Add new supplier**.
-2. **What did you buy?** Choose the **category** first, then the **product**; the list shows only products of that category.
+1. **Who did you pay?** Choose the supplier and bill date (**Today** and **Yesterday** are one tap). If the supplier isn't listed, choose **+ Add new supplier**.
+2. **What did you buy?** Tap the **category**, then the **product**; you see only products of that category.
    - For rent, electricity, repairs and similar, choose a category such as **Other expenses**. These never go on the shelf, so there is no quantity and no supplier is needed.
-   - If something is missing, choose **+ Add new category** or **+ Add new product**.
+   - If something is missing, choose **New category** or **New product**.
    - Enter the quantity and the **total price for that item**. The app shows the price per unit, and whether it is higher or lower than last time.
-   - Choose **Add another item** for more items on the same bill.
+   - Choose **Add another item to this bill** for more. Earlier items fold into a line; tap one to change it.
 3. **Attach the bill** if you have it, as a photo or PDF up to 4 MB. It is optional. On a phone, **Take photo** opens the camera.
 
-The total is always in view. Choose **Check and save**, read it, then **Confirm and save**.
+The total is always in view. Choose **Review and save**, read it, then **Confirm and save**.
 
 ## Take out
 
-Choose **Take out** when something leaves the shelf. Choose the category, the product, the quantity (up to what is available), the date and why: **Used**, **Wastage**, or your own reason with **New reason**, such as "Donated". You see how much will be left before you save.
+Choose **Take out** when something leaves the shelf. Tap the category and the product (each shows its stock), then set the quantity with **− / +**, a quick number or by typing, the date and why: **Used**, **Wastage**, or your own reason with **New reason**, such as "Donated". You see how much will be left before you save.
 
 - Only the quantity goes down. No price is counted.
 - A note and a proof are optional.
-- The earliest expiry goes first, by itself. If two batches are needed, you'll see a transaction for each.
+- The earliest expiry goes first, by itself. If stock from two purchases is needed, you'll see a transaction for each.
 - Expired stock can't be **Used**. Take it out as **Wastage**.
 - If the shelf has less than the app says, take the difference out with a reason such as "Count shortage". If it has more, look for a wrong transaction and correct it.
 
@@ -94,27 +94,29 @@ Whoever adds a bill has already paid the supplier, so the clinic owes **that per
 - **Undo** takes it back if the wrong bill was marked.
 - The Dashboard shows the admin whom to pay back, and shows you what you are owed.
 
+## Going back
+
+**Back** at the top of a page returns you to where you came from, with your filters as you left them. Its label names that page.
+
 ## Fixing a mistake
 
-Choose **Reverse / correct** under the row in Transactions. Only the person who added the transaction, or an admin, can do this. It adds a sub-entry under that row:
+Choose **Correct** at the end of the row in Transactions. Only the person who added the transaction, or an admin, can do this.
 
-- **− Reversal** when too much was entered, or goods were returned. **Reverse all of it** fills in everything.
-- **+ Correction** when something was missed.
+Type the **right** figures and say what was wrong. The app works out the difference and saves it under the row; the original stays as it is.
 
 | What went wrong | What to do |
 |---|---|
-| Returned 5 of 50 strips | Reversal: quantity 5 and the refund amount |
-| Typed ₹5,000 instead of ₹4,500 | Reversal: amount 500 |
-| Typed ₹4,500 instead of ₹5,000 | Correction: amount 500 |
-| Took out 10, but it was 8 | Reversal: quantity 2, which goes back into stock |
-| Wrong product, supplier, expiry or date | Reverse all of it, then add the right one |
-| Same bill entered twice | Reverse one of them in full |
+| Returned 5 of 50 strips | Set the quantity to 45 and the price to what you paid after the refund |
+| Typed ₹5,000 instead of ₹4,500 | Set the price to 4,500 |
+| Took out 10, but it was 8 | Set the quantity to 8; 2 go back into stock |
+| Wrong product, supplier, expiry or date | Choose **set it to 0**, then add the right one |
+| Same bill entered twice | Choose **set it to 0** on one of them |
 
-The row shows the correction amount, such as **−₹840**. Click it to open the original, each sub-entry and the net figure. Each sub-entry gets a number, such as `#12.1`, and the admin sees who made it in **Alerts**.
+The row shows the correction amount, such as **−₹840**. Click it to open the original, each correction and the net figure. Each correction gets a number, such as `#12.1`, and the admin sees who made it in **Alerts**.
 
 **Good to know**
-- A reversal counts in **today's** reports, not in the original month, so past months never change. A day with only a reversal can show a negative amount.
-- You can't reverse more of a purchase than is left in stock. If some was taken out by mistake, reverse that first.
+- A correction counts in **today's** reports, not in the original month, so past months never change. A day with only a correction can show a negative amount.
+- A purchase can't be corrected to less than what has already been taken out. If some was taken out by mistake, correct that first.
 
 ## Dashboard
 
@@ -137,14 +139,14 @@ The small text compares with the period before. If the current period isn't over
 
 **Spent by each person** shows how much each person spent in the chosen dates. Click a name to see what they bought.
 
-**Check these two lists every day:** *Low stock* (time to reorder) and *Expiring within 90 days*. Take expired batches out as wastage.
+**Check these two lists every day:** *Low stock* (time to reorder) and *Expiring within 90 days*. Take expired stock out as wastage.
 
 ## Alerts and prices
 
 A red number on **Alerts** shows how many are new since you last looked. There are two kinds:
 
 - **Price went up or down:** a product was bought at a different price per unit from last time. It shows both prices, the difference and the recent trend, so you can question the supplier or spot a typing mistake. Click it to open the product.
-- **Corrected:** someone reversed or corrected a transaction. It shows who, how much and why. Click it to go straight to the transaction, with the sub-entry highlighted.
+- **Corrected:** someone corrected a transaction. It shows who, how much and why. Click it to go straight to the transaction, with the sub-entry highlighted.
 
 Your own changes are listed but never marked as new.
 
@@ -152,10 +154,10 @@ Click any product to see a chart of the price per unit and the quantity of every
 
 ## Finding and exporting
 
-- **Transactions:** search by number, product, supplier, batch or note, and filter by type, category, product, supplier, person, photo, corrections or date. Dates here mean the date of the transaction itself.
+- **Transactions:** search by number, product, supplier or note, and filter by type, category, product, supplier, person, photo, corrections or date. Dates here mean the date of the transaction itself.
 - **Filters work together.** Once you choose one, the other dropdowns show only what fits it. **Clear filters** resets them.
 - **Audit log** (admin): filter by person, action, date and words.
-- **Inventory → Stock:** what is on the shelf now. Choose **Batches** to see each batch, its expiry and where it came from.
+- **Inventory → Stock:** what is on the shelf now. Choose **Expiry dates** to see each purchase still on the shelf, its expiry and where it came from.
 - **Names are links:** click a supplier, category, person or product to see everything about it.
 - **Dates:** Transactions, Stock, Bills, Suppliers, Alerts and the Audit log have a date dropdown, with common choices and **Custom dates**. On Stock it shows how much came **In** and went **Out** in those dates. On Suppliers it shows what was bought in those dates. Stock in hand is always today's.
 - **Export** on these pages downloads a CSV file that opens in Excel. You need the Download CSV tick. Exports follow the **dates** you chose, but not the other filters.
