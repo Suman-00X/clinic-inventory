@@ -2,64 +2,91 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import DateFilter, { NO_DATES } from '@/components/DateFilter';
+import Icon from '@/components/Icon';
+import Select, { toOptions } from '@/components/Select';
 import { Alert } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
-import { day, money, num } from '@/lib/format';
+import { dateTime, day, money, num } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
+const KINDS = [['', 'All'], ['higher', 'Price went up'], ['lower', 'Price went down'], ['changed', 'Reversed']] as const;
+
 export default function AlertsPage() {
-  const { can } = useSession();
+  const { can, refreshAlerts } = useSession();
   const { data: meta } = useApi('/meta');
-  const [change, setChange] = useState('');
+  const [kind, setKind] = useState('');
   const [material, setMaterial] = useState('');
   const [dates, setDates] = useState(NO_DATES);
   const [d, setD] = useState<any>(null);
   const [error, setError] = useState('');
+  // What was new when the page opened stays marked while you look at it.
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
   const run = useRef(0);
-  const query = new URLSearchParams([['change', change], ['material', material], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
+  const query = new URLSearchParams([['kind', kind], ['material', material], ['from', dates.from], ['to', dates.to]].filter(([, v]) => v)).toString();
   async function load(offset = 0) {
     const id = ++run.current;
     try {
       const next = await api(`/alerts?${query}&offset=${offset}`);
       if (id !== run.current) return;
       setD((o: any) => (offset ? { ...next, items: [...o.items, ...next.items] } : next));
+      setFresh((o) => new Set([...o, ...next.items.filter((a: any) => a.unread).map((a: any) => a.key)]));
       setError('');
+      if (next.counts.unread) await api('/alerts/seen', { body: { at: next.now } }).then(refreshAlerts);
     } catch (e) {
       if (id === run.current) setError((e as Error).message);
     }
   }
-  useEffect(() => { void load(); }, [query]);
-  if (!can.alerts) return <Alert>You don't have permission to see price alerts.</Alert>;
+  useEffect(() => { if (can.alerts) void load(); }, [query]);
+  if (!can.alerts) return <Alert>You don't have permission to see alerts.</Alert>;
+  const count = (k: string) => (d ? (k ? d.counts[k] : d.counts.higher + d.counts.lower + d.counts.changed) : 0);
+  let lastDay = '';
   return (
-    <>
-      <div className="head"><h1>Price alerts</h1></div>
-      <p className="muted">Every time a product was bought for more or less per unit than the time before.</p>
+    <div className="narrow">
+      <div className="head"><h1>Alerts</h1>{fresh.size > 0 && <span className="tag new">{fresh.size} new</span>}</div>
+      <div className="chips" role="group" aria-label="Kind of alert">{KINDS.map(([k, l]) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{l} <span>{num(count(k))}</span></button>)}</div>
       <div className="row filters">
-        <select aria-label="Change" value={change} onChange={(e) => setChange(e.target.value)}><option value="">Higher and lower</option><option value="higher">Higher price only</option><option value="lower">Lower price only</option></select>
-        <select aria-label="Product" value={material} onChange={(e) => setMaterial(e.target.value)}><option value="">All products</option>{meta?.materials.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+        <Select label="Product" empty="All products" value={material} onChange={setMaterial} options={toOptions(meta?.materials)} />
         <DateFilter value={dates} onChange={setDates} />
       </div>
       <Alert>{error}</Alert>
-      <div className="card table-wrap">
-        {!d ? <p className="muted">Loading…</p> : !d.items.length ? <p className="muted">No price changes{query ? ' match these filters' : ' yet'}.</p> : (
-          <table>
-            <thead><tr><th>Product</th><th className="hide-s">Bought</th><th className="hide-s">Supplier</th><th className="r hide-s">Before</th><th className="r">Now</th><th className="r">Change</th></tr></thead>
-            <tbody>{d.items.map((a: any) => {
-              const up = a.price > a.previous;
-              return (
-                <tr key={a.id}>
-                  <td><Link href={`/products/${a.material_id}`}>{a.material}</Link><div className="show-s small muted"><Link href={`/entries/${a.id}`}>{day(a.day)}</Link> · {num(a.qty)} {a.unit}</div></td>
-                  <td className="hide-s"><Link href={`/entries/${a.id}`}>{day(a.day)}</Link><div className="small muted">{num(a.qty)} {a.unit}</div></td>
-                  <td className="hide-s"><Link href={`/entries?supplier=${a.supplier_id}`}>{a.supplier}</Link></td>
-                  <td className="r hide-s">{money(a.previous)}</td><td className="r"><b>{money(a.price)}</b><div className="show-s small muted">was {money(a.previous)}</div></td>
-                  <td className="r"><span className={`tag ${up ? 'b' : 'g'}`}>{up ? '▲' : '▼'} {Math.max(0.1, Math.abs(((a.price - a.previous) / a.previous) * 100)).toFixed(1)}%</span></td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
-        )}
-        {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.length)}>Load more</button></div>}
-      </div>
-    </>
+      {!d ? <p className="muted">Loading…</p> : !d.items.length && <section className="card empty"><Icon name="bell" size={36} /><p>{query ? 'No alerts match these filters.' : 'Nothing yet. You will see price changes and reversed transactions here.'}</p></section>}
+      <ul className="feed">{d?.items.map((a: any) => {
+        const date = dateTime(a.at).split(',')[0];
+        const heading = date !== lastDay && (lastDay = date);
+        return <li key={a.key}>{heading && <h2 className="feed-day">{heading}</h2>}<Item a={a} fresh={fresh.has(a.key)} /></li>;
+      })}</ul>
+      {d?.more && <div className="actions"><button className="btn" onClick={() => load(d.items.length)}>Show older alerts</button></div>}
+    </div>
   );
+}
+
+function Item({ a, fresh }: { a: any; fresh: boolean }) {
+  const up = a.kind === 'higher', changed = a.kind === 'changed';
+  const diff = a.price - a.previous;
+  const pct = Math.max(0.1, Math.abs((diff / a.previous) * 100)).toFixed(1);
+  // Straight to the original row and its reversal.
+  const href = changed ? `/entries/${a.entry_id}?adj=${a.seq}` : `/products/${a.material_id}`;
+  return (
+    <article className={`card alert-card ${a.kind} ${fresh ? 'fresh' : ''}`}>
+      <span className="alert-icon"><Icon name={changed ? 'undo' : up ? 'up' : 'down'} /></span>
+      <div className="alert-body">
+        <h3><Link className="cover" href={href}>{changed ? `${a.user_name} reversed #${a.serial}, ${a.name}` : `${a.name} costs ${up ? 'more' : 'less'}`}</Link>{fresh && <span className="dot-new" title="New"><span className="sr">New</span></span>}</h3>
+        {changed ? (
+          <p>{[a.qty ? `${num(a.qty)} ${a.unit}` : '', a.type !== 'use' && a.amount ? money(a.amount) : ''].filter(Boolean).join(' and ').replaceAll('-', '−')}. “{a.reason}”</p>
+        ) : (
+          <><p className="price-line"><s>{money(a.previous)}</s> → <b>{money(a.price)}</b> per {a.unit} <span className={`tag ${up ? 'b' : 'g'}`}>{up ? '▲' : '▼'} {pct}%</span></p>
+            <p className="muted small">{Math.round(Math.abs(diff) * a.qty) > 0 && <>{money(Math.round(Math.abs(diff) * a.qty))} {up ? 'more' : 'less'} for {num(a.qty)} {a.unit}. </>}Bought {day(a.day)} by {a.user_name}, <Link href={`/entries/${a.entry_id}`}>#{a.serial}</Link></p></>
+        )}
+      </div>
+      {!changed && a.trend.length > 1 && <Spark values={a.trend} up={up} />}
+    </article>
+  );
+}
+
+/** The last few prices, ending with this one. */
+function Spark({ values, up }: { values: number[]; up: boolean }) {
+  const lo = Math.min(...values), hi = Math.max(...values), W = 96, H = 36;
+  const pts = values.map((v, i) => [5 + (i * (W - 10)) / (values.length - 1), H - 6 - ((v - lo) / (hi - lo || 1)) * (H - 12)]);
+  const end = pts.at(-1)!;
+  return <svg className={`spark ${up ? 'bad' : 'good'}`} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Last ${values.length} prices, from ${money(values[0])} to ${money(values.at(-1)!)}`}><polyline points={pts.map((p) => p.join()).join(' ')} /><circle cx={end[0]} cy={end[1]} r={4} /></svg>;
 }
