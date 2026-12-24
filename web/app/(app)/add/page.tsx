@@ -124,7 +124,7 @@ function BillForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMet
       <form ref={form} className="entry-form" onSubmit={submit} noValidate>
         <div className="entry-main">
           <section className="card who-when">
-            <Field label="Who did you pay?" required={supplierNeeded} error={bad('supplier')}><Select what="supplier" placeholder={supplierNeeded ? 'Choose a supplier' : 'No supplier'} empty={supplierNeeded ? undefined : 'No supplier'} value={f.supplierId} onChange={(v) => { setProblem(null); setF({ ...f, supplierId: v }); }} onNew={() => setAdding({ kind: 'supplier' })} options={toOptions(meta.suppliers.filter((x: any) => x.active))} /></Field>
+            <Field label="Who did you pay?" required={supplierNeeded} error={bad('supplier')}><Select unselect what="supplier" placeholder={supplierNeeded ? 'Choose a supplier' : 'No supplier'} empty={supplierNeeded ? undefined : 'No supplier'} value={f.supplierId} onChange={(v) => { setProblem(null); setF({ ...f, supplierId: v }); }} onNew={() => setAdding({ kind: 'supplier' })} options={toOptions(meta.suppliers.filter((x: any) => x.active))} /></Field>
             <DayPicker label="Bill date" today={meta.today} value={f.date} onChange={(date) => { setProblem(null); setF({ ...f, date }); }} error={bad('date')} />
           </section>
 

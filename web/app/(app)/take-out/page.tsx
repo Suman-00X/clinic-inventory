@@ -10,6 +10,7 @@ import QuickAdd from '@/components/QuickAdd';
 import Loading from '@/components/Loader';
 import { Alert, Field, Modal, ProofInput, RequiredNote, Star, type Proof } from '@/components/ui';
 import { api, useApi } from '@/lib/api';
+import { useUnselect } from '@/lib/unselect';
 import { day, num, toQty, uuid } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
@@ -46,13 +47,14 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
   const [error, setError] = useState('');
   const [problem, setProblem] = useState<{ at: string; text: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const tap = useUnselect();
   const [requestId] = useState(uuid);
   const set = (patch: Partial<typeof f>) => { setError(''); setProblem(null); setF((o) => ({ ...o, ...patch })); };
   const { data: stock } = useApi<any[]>('/stock');
   const { data: lots, loading } = useApi<any[]>(f.materialId ? `/stock/${f.materialId}/lots` : null);
   const m = meta.materials.find((x: any) => String(x.id) === f.materialId);
   const reason = meta.reasons.find((r: any) => String(r.id) === f.reasonId);
-  const usable = (loading ? [] : lots ?? []).filter((l) => l.received <= f.date && (reason?.allow_expired || !l.expiry || l.expiry >= f.date));
+  const usable = (loading ? [] : lots ?? []).filter((l) => l.received <= (f.date || meta.today) && (reason?.allow_expired || !l.expiry || l.expiry >= (f.date || meta.today)));
   const available = usable.reduce((s, l) => s + l.on_hand, 0);
 
   function submit(e: FormEvent) {
@@ -60,6 +62,7 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
     const q = toQty(f.qty);
     const found = !f.materialId ? { at: 'product', text: category ? 'Choose a product' : 'Choose a category, then a product' }
       : !q ? { at: 'qty', text: 'Enter a quantity greater than 0' }
+      : !f.reasonId ? { at: 'reason', text: 'Choose a reason' }
       : !f.date ? { at: 'date', text: 'Choose a date' }
       : q > available ? { at: 'qty', text: `Only ${num(available)} ${m.unit} available` } : null;
     setProblem(found);
@@ -101,7 +104,7 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
                 <div className="stepper"><button type="button" className="btn" aria-label="One less" disabled={taking <= 0} onClick={() => put(taking - 1)}>−</button>
                   <span className="with-unit"><input className="big" aria-labelledby="qty-label" inputMode="decimal" placeholder="0" value={f.qty} onChange={(e) => set({ qty: e.target.value })} /><i>{m.unit}</i></span>
                   <button type="button" className="btn" aria-label="One more" disabled={taking >= available} onClick={() => put(taking + 1)}>+</button></div>
-                <div className="quick" role="group" aria-label="Quick quantities">{[5, 10, 20].filter((n) => n < available).map((n) => <button type="button" key={n} className="chip" aria-pressed={taking === n} onClick={() => put(n)}>{n}</button>)}{available > 0 && <button type="button" className="chip" aria-pressed={taking === available} onClick={() => put(available)}>All {num(available)}</button>}</div>
+                <div className="quick" role="group" aria-label="Quick quantities">{[5, 10, 20].filter((n) => n < available).map((n) => <button type="button" key={n} className="chip" aria-pressed={taking === n} onClick={() => tap(`q${n}`, taking === n, () => set({ qty: '' }), () => put(n))}>{n}</button>)}{available > 0 && <button type="button" className="chip" aria-pressed={taking === available} onClick={() => tap('all', taking === available, () => set({ qty: '' }), () => put(available))}>All {num(available)}</button>}</div>
                 {bad('qty') && <p className="field-error" role="alert">{bad('qty')}</p>}
               </div>
             )}
@@ -109,9 +112,10 @@ function UseForm({ meta, reloadMeta, product, onSaved }: { meta: any; reloadMeta
           <section className="card item">
             <div className="field"><span className="label">Why?<Star /></span>
               <div className="reasons" role="group" aria-label="Reason">
-                {meta.reasons.filter((r: any) => r.active).map((r: any) => <button type="button" key={r.id} className="cat" aria-pressed={f.reasonId === String(r.id)} onClick={() => set({ reasonId: String(r.id) })}><Icon name={/wast|damag|expir|broke/i.test(r.name) ? 'x' : /use/i.test(r.name) ? 'check' : 'out'} size={18} />{r.name}</button>)}
+                {meta.reasons.filter((r: any) => r.active).map((r: any) => <button type="button" key={r.id} className="cat" aria-pressed={f.reasonId === String(r.id)} title={f.reasonId === String(r.id) ? 'Double-click to unselect' : undefined} onClick={() => tap(`r${r.id}`, f.reasonId === String(r.id), () => set({ reasonId: '' }), () => set({ reasonId: String(r.id) }))}><Icon name={/wast|damag|expir|broke/i.test(r.name) ? 'x' : /use/i.test(r.name) ? 'check' : 'out'} size={18} />{r.name}</button>)}
                 <button type="button" className="cat dashed" onClick={() => setAdding(true)}><Icon name="plus" size={18} />New reason</button>
               </div>
+              {bad('reason') && <p className="field-error" role="alert">{bad('reason')}</p>}
             </div>
             <DayPicker label="Date" today={meta.today} value={f.date} onChange={(date) => set({ date })} error={bad('date')} />
           </section>

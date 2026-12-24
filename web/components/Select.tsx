@@ -31,10 +31,12 @@ export function place(pop: HTMLElement, button: HTMLElement, minWidth = 240) {
 }
 
 /** A dropdown with a search box. `onNew` adds a first choice for something that is missing. */
-export default function Select({ value, onChange, options, label, placeholder = 'Choose…', empty, onNew, what = 'item', disabled }: {
+export default function Select({ value, onChange, options, label, placeholder = 'Choose…', empty, onNew, what = 'item', disabled, unselect }: {
   value: string; onChange: (v: string) => void; options: Option[]; label?: string; placeholder?: string;
   /** Text of the choice that means "no value", such as "All suppliers". */
   empty?: string; onNew?: () => void; what?: string; disabled?: boolean;
+  /** Double-clicking the box, or choosing the same item again, clears it. */
+  unselect?: boolean;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -73,7 +75,7 @@ export default function Select({ value, onChange, options, label, placeholder = 
   function pick(o: Option & { isNew?: boolean }) {
     pop.current?.hidePopover();
     button.current?.focus();
-    if (o.isNew) onNew!(); else onChange(o.value);
+    if (o.isNew) onNew!(); else onChange(unselect && o.value === value ? '' : o.value);
   }
   function key(e: KeyboardEvent) {
     const go = (n: number) => { e.preventDefault(); setAt(n); document.getElementById(`${id}-${n}`)?.scrollIntoView({ block: 'nearest' }); };
@@ -85,6 +87,7 @@ export default function Select({ value, onChange, options, label, placeholder = 
     <div className="select">
       <button ref={button} type="button" className={`select-btn ${chosen ? '' : 'is-empty'} ${empty && value ? 'is-set' : ''}`} popoverTarget={`${id}-pop`} disabled={disabled}
         aria-label={label} aria-describedby={`${id}-value`} aria-haspopup="listbox" aria-expanded={open}
+        onDoubleClick={() => { if (unselect && value) { pop.current?.hidePopover(); onChange(''); } }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); pop.current?.showPopover(); } }}>
         <span id={`${id}-value`}>{chosen?.label ?? empty ?? placeholder}</span><Icon name="chevron" size={16} />
       </button>

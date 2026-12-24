@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useUnselect } from '@/lib/unselect';
 import Icon, { type IconName } from './Icon';
 
 type Tile = { id: number; name: string; note?: string; tone?: 'low' | 'none'; disabled?: boolean };
@@ -13,10 +14,11 @@ export default function ProductPicker({ categories, products, category, value, o
   onNewCategory?: () => void; onNewProduct?: () => void; error?: string;
 }) {
   const [q, setQ] = useState('');
+  const tap = useUnselect();
   const chosen = products.find((p) => String(p.id) === value);
   const cat = categories.find((c) => String(c.id) === category);
   if (chosen && cat) return (
-    <div className="picked">
+    <div className="picked" title="Double-click to unselect" onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) tap(`p${value}`, true, () => onProduct('')); }}>
       <span className="tile-icon"><Icon name={iconOf(cat)} size={24} /></span>
       <span className="picked-name"><b>{chosen.name}</b><small>{cat.name}{chosen.note && ` · ${chosen.note}`}</small></span>
       <button type="button" className="btn" onClick={() => { setQ(''); onProduct(''); }}>Change</button>
@@ -27,7 +29,7 @@ export default function ProductPicker({ categories, products, category, value, o
   const group = (label: string, list: any[], last?: boolean) => (list.length > 0 || last) && (
     <div className="cat-group"><span className="cat-label">{label}</span>
       <div className="cats">{list.map((c) => (
-        <button type="button" key={c.id} className="cat" aria-pressed={category === String(c.id)} onClick={() => { setQ(''); onCategory(String(c.id)); }}><Icon name={iconOf(c)} size={20} />{c.name}</button>
+        <button type="button" key={c.id} className="cat" aria-pressed={category === String(c.id)} title={category === String(c.id) ? 'Double-click to unselect' : undefined} onClick={() => tap(`c${c.id}`, category === String(c.id), () => onCategory(''), () => { setQ(''); onCategory(String(c.id)); })}><Icon name={iconOf(c)} size={20} />{c.name}</button>
       ))}{last && onNewCategory && <button type="button" className="cat dashed" onClick={onNewCategory}><Icon name="plus" size={18} />New category</button>}</div>
     </div>
   );
