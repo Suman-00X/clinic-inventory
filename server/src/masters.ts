@@ -1,12 +1,25 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { allow, requireAuth } from './auth.ts';
+import { unreadAlerts } from './alerts.ts';
+import { allow, can, requireAuth } from './auth.ts';
 import { many, one, pool, tx } from './db.ts';
 import { config } from './config.ts';
 import { HttpError, audit, facets, like, pageOf, parseRange, today, type DateRange, zDir, zId, zName, zPage, zQty, zText } from './lib.ts';
 
 export const mastersRouter = Router();
 mastersRouter.use(requireAuth);
+
+/**
+ * Asked once a minute by every open page. `version` differs whenever anything was saved (every save writes to the audit log) or a new day began,
+ * so pages can keep what they have loaded until it does. The last 50 ids are compared, not just the newest, as saves can finish out of order.
+ */
+mastersRouter.get('/changes', async (req, res) => {
+  const [log, unread] = await Promise.all([
+    one(pool, 'SELECT md5(string_agg(id::text, $1)) AS ids FROM (SELECT id FROM audit_log ORDER BY id DESC LIMIT 50) x', [',']),
+    can(req.user, 'alerts') ? unreadAlerts(req.user.id) : 0,
+  ]);
+  res.json({ version: `${today()} ${log!.ids}`, unread });
+});
 
 /** Everything the dropdowns need. */
 mastersRouter.get('/meta', async (_req, res) => {

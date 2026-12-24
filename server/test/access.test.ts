@@ -57,7 +57,7 @@ test('whoever adds expenses can see and add to the lists; editing them and alert
   assert.deepEqual(await who((c) => c.post(`/bills/${bill}/paid`, { paidOn: '1999-01-01' })), ['admin']);
   assert.deepEqual(await who((c) => c.del(`/bills/${bill}/paid`)), ['admin']);
   assert.deepEqual(await who((c) => c.get('/suppliers')), ['accounts', 'admin', 'manager', 'purchaser']);
-  for (const p of ['/alerts', '/alerts/count', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
+  for (const p of ['/alerts', '/export/suppliers']) assert.deepEqual(await who((c) => c.get(p)), ['accounts', 'admin'], p);
 });
 
 test('users, audit log and exports are restricted; reading is not', async () => {

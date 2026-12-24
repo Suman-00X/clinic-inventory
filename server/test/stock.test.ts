@@ -279,7 +279,7 @@ test('price history and alerts follow the price per unit, after reversals', asyn
 test('alerts are unread until opened, and never for what you did yourself', async () => {
   await c.post('/users', { username: 'buyer', name: 'Buyer', permissions: ['purchase'], password: 'password-1' });
   const buyer = await s.login('buyer', 'password-1');
-  const unread = async () => (await c.get('/alerts/count')).body.unread;
+  const unread = async () => (await c.get('/changes')).body.unread;
   const m = await material();
   await buy(m, '1', '10');
   await buy(m, '1', '20'); // own price change
@@ -406,4 +406,25 @@ test('lists come in pages, and sorting covers the whole list, not just one page'
   assert.deepEqual((await c.get('/bills?page=9999')).body.items, []);
   assert.equal((await c.get('/entries?sort=id;drop')).status, 400);
   assert.equal((await c.get('/entries?page=0')).status, 400);
+});
+
+test('the version changes with every save, and only then', async () => {
+  const version = async () => (await c.get('/changes')).body.version;
+  let last = await version();
+  for (const p of ['/entries', '/stock', '/dashboard', '/alerts']) await c.get(p);
+  assert.equal(await version(), last);
+  const m = await material();
+  const saves: [string, () => Promise<any>][] = [
+    ['purchase', () => buy(m, '5', '50')],
+    ['use', () => c.send('/entries', { type: 'use', date: today, materialId: m, qty: '1', reasonId: reasons.Used })],
+    ['product', () => c.post('/materials', { name: 'Version test', category_id: cat, unit: 'box', min_stock: '0' })],
+    ['user', () => c.post('/users', { username: 'version', name: 'Version', permissions: [], password: 'password-1' })],
+    ['paid', async () => c.post(`/bills/${(await c.get('/bills?status=unpaid')).body.items[0].id}/paid`, { paidOn: today })],
+  ];
+  for (const [what, save] of saves) {
+    await save();
+    const next = await version();
+    assert.notEqual(next, last, what);
+    last = next;
+  }
 });

@@ -21,9 +21,7 @@ const EVENTS = `
 /** New since the reader last opened Alerts. What they did themselves is never news to them. */
 const UNREAD = `(x.at > (SELECT alerts_seen_at FROM users WHERE id = $1) AND x.user_id <> $1)`;
 
-alertsRouter.get('/count', async (req, res) => {
-  res.json(await one(pool, `SELECT count(*) AS unread FROM (${EVENTS} WHERE ${UNREAD}) n`, [req.user.id]));
-});
+export const unreadAlerts = async (userId: number) => (await one(pool, `SELECT count(*) AS unread FROM (${EVENTS} WHERE ${UNREAD}) n`, [userId]))!.unread as number;
 
 alertsRouter.get('/', async (req, res) => {
   const { from, to } = parseRange(req.query);
