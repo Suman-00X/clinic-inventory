@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool } from './db.ts';
-import { facets, parseRange, zId } from './lib.ts';
+import { facets, pageOf, parseRange, zId, zPage } from './lib.ts';
 
 export const alertsRouter = Router();
 alertsRouter.use(requireAuth, allow('alerts'));
@@ -27,16 +27,16 @@ alertsRouter.get('/count', async (req, res) => {
 
 alertsRouter.get('/', async (req, res) => {
   const { from, to } = parseRange(req.query);
-  const f = z.object({ kind: z.enum(['higher', 'lower', 'changed']).optional(), material: zId.optional(), category: zId.optional(), supplier: zId.optional(), by: zId.optional(), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
+  const f = z.object({ kind: z.enum(['higher', 'lower', 'changed']).optional(), material: zId.optional(), category: zId.optional(), supplier: zId.optional(), by: zId.optional(), page: zPage }).parse(req.query);
   const where = `($2::date IS NULL OR x.day >= $2) AND ($3::date IS NULL OR x.day <= $3) AND ($4::bigint IS NULL OR x.material_id = $4)
     AND ($5::bigint IS NULL OR x.category_id = $5) AND ($6::bigint IS NULL OR x.supplier_id = $6) AND ($7::bigint IS NULL OR x.user_id = $7)`;
   const params = [req.user.id, from ?? null, to ?? null, f.material ?? null, f.category ?? null, f.supplier ?? null, f.by ?? null];
-  const [rows, counts, clock, combos] = await Promise.all([
+  const [items, counts, clock, combos] = await Promise.all([
     many(
       pool,
       `SELECT x.*, u.name AS user_name, ${UNREAD} AS unread FROM (${EVENTS}) x JOIN users u ON u.id = x.user_id
-        WHERE ${where} AND ($8::text IS NULL OR x.kind = $8) ORDER BY x.at DESC, x.key DESC LIMIT 31 OFFSET $9`,
-      [...params, f.kind ?? null, f.offset],
+        WHERE ${where} AND ($8::text IS NULL OR x.kind = $8) ORDER BY x.at DESC, x.key DESC ${pageOf(f.page)}`,
+      [...params, f.kind ?? null],
     ),
     one(
       pool,
@@ -47,7 +47,6 @@ alertsRouter.get('/', async (req, res) => {
     one(pool, 'SELECT now()::text AS now', []),
     many(pool, `SELECT DISTINCT x.kind, x.material_id, x.category_id, x.supplier_id, x.user_id FROM (${EVENTS}) x WHERE ($1::date IS NULL OR x.day >= $1) AND ($2::date IS NULL OR x.day <= $2)`, params.slice(1, 3)),
   ]);
-  const items = rows.slice(0, 30);
   // The prices leading up to each change, for its small chart.
   const ids = [...new Set(items.filter((r) => r.price !== null).map((r) => r.material_id))];
   const history = ids.length ? await many(pool, 'SELECT id, material_id, price FROM price_history WHERE material_id = ANY ($1) ORDER BY day, serial', [ids]) : [];
@@ -59,7 +58,7 @@ alertsRouter.get('/', async (req, res) => {
   res.json({
     items, counts,
     facets: facets(combos, { kind: (r) => [r.kind], material: (r) => [r.material_id], category: (r) => [r.category_id], supplier: (r) => [r.supplier_id], by: (r) => [r.user_id] }, f),
-    more: rows.length > 30, now: clock!.now });
+    total: f.kind ? counts![f.kind] : counts!.higher + counts!.lower + counts!.changed, now: clock!.now });
 });
 
 /** `at` is when the reader's list was made, so anything newer stays unread. */

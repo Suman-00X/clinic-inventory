@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { can, requireAuth, requireCan, type Access } from './auth.ts';
 import { many, one, pool, tx, type Db } from './db.ts';
-import { HttpError, ORDER_ERROR, audit, facets, inOrder, like, once, round3, rupees, today, zChange, zDate, zId, zMoney, zPastDate, zQty, zText } from './lib.ts';
+import { HttpError, ORDER_ERROR, audit, facets, inOrder, like, once, orderBy, pageOf, round3, rupees, today, zChange, zDate, zDir, zId, zMoney, zPage, zPastDate, zQty, zText } from './lib.ts';
 import { checkProof } from './proofs.ts';
 
 export const entriesRouter = Router();
@@ -210,6 +210,12 @@ const SELECT = `
     LEFT JOIN suppliers s ON s.id = e.supplier_id LEFT JOIN lots l ON l.id = e.lot_id
     LEFT JOIN use_reasons r ON r.id = e.reason_id JOIN users u ON u.id = e.created_by`;
 
+/** What each column sorts by. Products bought come before other expenses, then the take-out reasons by name. */
+const SORT = {
+  serial: ['e.serial'], product: ['lower(m.name)'], type: ["(e.type = 'use')", '(e.qty IS NULL)', 'r.name', 'e.type'], by: ['lower(u.name)'],
+  qty: ["CASE WHEN e.type = 'use' THEN -e.net_qty ELSE e.net_qty END"], price: ["CASE WHEN e.type <> 'use' THEN e.net_amount END"],
+};
+
 const zFilters = z.object({
   type: z.enum(TYPES).optional(),
   reason: zId.optional(),
@@ -223,7 +229,9 @@ const zFilters = z.object({
   from: zDate.optional(),
   to: zDate.optional(),
   q: z.string().trim().max(60).optional(),
-  cursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_\d+$/).optional(),
+  page: zPage,
+  sort: z.enum(['serial', 'date', 'product', 'type', 'by', 'qty', 'price']).default('date'),
+  dir: zDir,
 }).refine(inOrder, ORDER_ERROR);
 
 entriesRouter.get('/', async (req, res) => {
@@ -238,14 +246,12 @@ entriesRouter.get('/', async (req, res) => {
           OR '#' || e.serial ILIKE ?)`, like(f.q));
   }
   // The dropdowns are worked out from everything in these dates and this search.
-  const choices = f.cursor
-    ? null
-    : many(
-        pool,
-        `SELECT DISTINCT e.type, e.qty IS NOT NULL AS stocked, e.reason_id, m.category_id, e.material_id, e.supplier_id, e.created_by, e.adj_count > 0 AS adjusted, e.proof_id IS NOT NULL AS proof
-           FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE ${where.join(' AND ')}`,
-        [...params],
-      );
+  const choices = many(
+    pool,
+    `SELECT DISTINCT e.type, e.qty IS NOT NULL AS stocked, e.reason_id, m.category_id, e.material_id, e.supplier_id, e.created_by, e.adj_count > 0 AS adjusted, e.proof_id IS NOT NULL AS proof
+       FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE ${where.join(' AND ')}`,
+    [...params],
+  );
   if (f.type) add('e.type = ?', f.type);
   if (f.reason) add('e.reason_id = ?', f.reason);
   if (f.stocked) add('(e.qty IS NOT NULL) = ?', f.stocked === '1');
@@ -255,19 +261,17 @@ entriesRouter.get('/', async (req, res) => {
   if (f.category) add('m.category_id = ?', f.category);
   if (f.material) add('e.material_id = ?', f.material);
   if (f.supplier) add('e.supplier_id = ?', f.supplier);
-  if (f.cursor) {
-    const [d, s] = f.cursor.split('_');
-    where.push(`(e.entry_date, e.serial) < ($${params.push(d)}::date, $${params.push(s)}::bigint)`);
-  }
-  const [rows, combos] = await Promise.all([
-    many(pool, `${SELECT} WHERE ${where.join(' AND ')} ORDER BY e.entry_date DESC, e.serial DESC LIMIT 41`, params), choices,
+  // Newest first is written out so that it matches the index.
+  const order = f.sort === 'date' ? `ORDER BY e.entry_date ${f.dir}, e.serial ${f.dir}` : orderBy(SORT[f.sort], f.dir, ['e.entry_date', 'e.serial']);
+  const [items, count, combos] = await Promise.all([
+    many(pool, `${SELECT} WHERE ${where.join(' AND ')} ${order} ${pageOf(f.page)}`, params),
+    one(pool, `SELECT count(*) AS total FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE ${where.join(' AND ')}`, params),
+    choices,
   ]);
-  const items = rows.slice(0, 40);
-  const last = items.at(-1);
   res.json({
-    items, nextCursor: rows.length > 40 && last ? `${last.entry_date}_${last.serial}` : null,
+    items, total: count!.total,
     // "kind" is the one dropdown for type, stocked and reason: s1 = products bought, s0 = other expenses, r3 = taken out for reason 3.
-    facets: combos && facets(combos, {
+    facets: facets(combos, {
       kind: (r) => (r.type === 'use' ? ['use', `r${r.reason_id}`] : r.type === 'purchase' ? ['purchase', r.stocked ? 's1' : 's0'] : []),
       category: (r) => [r.category_id], material: (r) => [r.material_id], supplier: (r) => [r.supplier_id], by: (r) => [r.created_by],
       adjusted: (r) => (r.adjusted ? [1] : []), proof: (r) => [r.proof ? 1 : 0],

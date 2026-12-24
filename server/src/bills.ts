@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool, tx, type Db } from './db.ts';
-import { HttpError, ORDER_ERROR, audit, facets, inOrder, today, zDate, zId, zPastDate, zText } from './lib.ts';
+import { HttpError, ORDER_ERROR, audit, facets, inOrder, orderBy, pageOf, today, zDate, zDir, zId, zPage, zPastDate, zText } from './lib.ts';
 import { checkProof } from './proofs.ts';
 
 export const billsRouter = Router();
@@ -17,10 +17,13 @@ const zFilters = z
     category: zId.optional(),
     from: zDate.optional(),
     to: zDate.optional(),
-    cursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_\d+$/).optional(),
+    page: zPage,
+    sort: z.enum(['serial', 'date', 'by', 'amount', 'status']).default('date'),
+    dir: zDir,
   })
   .refine(inOrder, ORDER_ERROR);
 
+const SORT = { serial: ['b.serial'], date: ['b.bill_date'], by: ['lower(o.name)'], amount: ['b.amount'], status: ['(b.due > 0)', 'b.paid_on'] };
 const SELECT = `
   SELECT b.*, s.name AS supplier, o.name AS by, u.name AS paid_by_name,
          (SELECT json_agg(json_build_object('id', e.id, 'name', m.name, 'category', c.name, 'qty', e.net_qty, 'unit', m.unit) ORDER BY e.serial)
@@ -29,19 +32,15 @@ const SELECT = `
 
 billsRouter.get('/', async (req, res) => {
   const f = zFilters.parse(req.query);
-  const [day, serial] = f.cursor?.split('_') ?? [null, null];
   // Paid bills are looked up by the day they were paid.
-  const params = [f.supplier ?? null, f.from ?? null, f.to ?? null, f.by ?? null, f.category ?? null, day, serial, f.status ?? null];
+  const params = [f.supplier ?? null, f.from ?? null, f.to ?? null, f.by ?? null, f.category ?? null, f.status ?? null];
   const where = (dated: string) => `($1::bigint IS NULL OR b.supplier_id = $1) AND ($2::date IS NULL OR ${dated} >= $2) AND ($3::date IS NULL OR ${dated} <= $3) AND ($4::bigint IS NULL OR b.created_by = $4)
     AND ($5::bigint IS NULL OR EXISTS (SELECT 1 FROM entries x JOIN materials m ON m.id = x.material_id WHERE x.bill_id = b.id AND m.category_id = $5))`;
   const dated = f.status === 'paid' ? 'b.paid_on' : 'b.bill_date';
-  const [rows, totals, people, combos] = await Promise.all([
-    many(
-      pool,
-      `${SELECT} WHERE ${where(dated)} AND ($6::date IS NULL OR (b.bill_date, b.serial) < ($6::date, $7::bigint))
-          AND ($8::text IS NULL OR ($8 = 'unpaid') = (b.due > 0)) ORDER BY b.bill_date DESC, b.serial DESC LIMIT 41`,
-      params,
-    ),
+  const listed = `WHERE ${where(dated)} AND ($6::text IS NULL OR ($6 = 'unpaid') = (b.due > 0))`;
+  const [items, count, totals, people, combos] = await Promise.all([
+    many(pool, `${SELECT} ${listed} ${orderBy(SORT[f.sort], f.dir, ['b.bill_date', 'b.serial'])} ${pageOf(f.page)}`, params),
+    one(pool, `SELECT count(*) AS total FROM bill_totals b ${listed}`, params),
     one(pool, `SELECT coalesce(sum(b.due), 0) AS due, count(*) FILTER (WHERE b.due > 0) AS unpaid FROM bill_totals b WHERE ${where('b.bill_date')}`, params.slice(0, 5)),
     // Whoever added a bill has already paid the shop, so that person is owed. Listed for everyone, whichever person is chosen.
     many(
@@ -57,14 +56,11 @@ billsRouter.get('/', async (req, res) => {
       [f.from ?? null, f.to ?? null],
     ),
   ]);
-  const items = rows.slice(0, 40);
-  const last = items.at(-1);
   res.json({
-    today: today(), items, totals, people,
+    today: today(), items, total: count!.total, totals, people,
     facets: facets(combos, {
       status: (r) => [r.unpaid ? 'unpaid' : 'paid'], supplier: (r) => [r.supplier_id], by: (r) => [r.created_by], category: (r) => r.categories,
     }, f),
-    nextCursor: rows.length > 40 && last ? `${last.bill_date}_${last.serial}` : null,
   });
 });
 

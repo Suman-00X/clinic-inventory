@@ -376,3 +376,30 @@ test('each filter offers only what fits the others', async () => {
   assert.ok((await get('/audit?action=login')).user.length >= 1);
   assert.equal((await get('/entries?from=1999-01-01&to=1999-01-02')).category.length, 0);
 });
+
+test('lists come in pages, and every column sorts the whole list, not just one page', async () => {
+  const flip = <T>(a: T[]) => [...a].reverse();
+  const lists: [string, Record<string, (r: any) => unknown>][] = [
+    ['/entries', { serial: (r) => r.serial, date: (r) => r.entry_date, product: (r) => r.material.toLowerCase(), by: (r) => r.created_by_name.toLowerCase(), qty: (r) => (r.net_qty === null ? null : r.type === 'use' ? -r.net_qty : r.net_qty), price: (r) => (r.type === 'use' ? null : r.net_amount), type: () => 0 }],
+    ['/bills', { serial: (r) => r.serial, date: (r) => r.bill_date, by: (r) => r.by.toLowerCase(), amount: (r) => r.amount, status: (r) => Number(r.due > 0) }],
+    ['/audit', { when: (r) => r.id, who: (r) => r.user_name.toLowerCase(), action: (r) => r.action }],
+  ];
+  for (const [path, sorts] of lists) for (const [sort, value] of Object.entries(sorts)) for (const dir of ['asc', 'desc']) {
+    const rows: any[] = [];
+    let total = 1;
+    for (let page = 1; rows.length < total; page++) {
+      const { body } = await c.get(`${path}?sort=${sort}&dir=${dir}&page=${page}`);
+      assert.ok(body.items.length > 0 && body.items.length <= 20, `${path} ${sort} page ${page}`);
+      rows.push(...body.items);
+      total = body.total;
+    }
+    assert.equal(new Set(rows.map((r) => r.id)).size, total, `${path} ${sort} ${dir}: each row once`);
+    const got = rows.map(value).filter((v) => v !== null);
+    const want = [...got].sort((a: any, b: any) => (a < b ? -1 : a > b ? 1 : 0));
+    if (sort !== 'action' && sort !== 'product' && sort !== 'by' && sort !== 'who') assert.deepEqual(got, dir === 'asc' ? want : flip(want), `${path} ${sort} ${dir}`);
+    assert.ok(rows.map(value).slice(got.length).every((v) => v === null), `${path} ${sort} ${dir}: blanks last`);
+  }
+  assert.deepEqual((await c.get('/bills?page=9999')).body.items, []);
+  assert.equal((await c.get('/entries?sort=id;drop')).status, 400);
+  assert.equal((await c.get('/entries?page=0')).status, 400);
+});

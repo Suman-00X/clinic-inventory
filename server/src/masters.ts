@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { allow, requireAuth } from './auth.ts';
 import { many, one, pool, tx } from './db.ts';
 import { config } from './config.ts';
-import { HttpError, audit, facets, parseRange, today, type DateRange, like, zId, zName, zQty, zText } from './lib.ts';
+import { HttpError, audit, facets, like, orderBy, pageOf, parseRange, today, type DateRange, zDir, zId, zName, zPage, zQty, zText } from './lib.ts';
 
 export const mastersRouter = Router();
 mastersRouter.use(requireAuth);
@@ -164,20 +164,18 @@ crud('use_reasons', 'reasons', zReason, 'use');
 const OLD_NAME = 'entry.reversal';
 mastersRouter.get('/audit', allow('admin'), async (req, res) => {
   const { from, to } = parseRange(req.query);
-  const f = z.object({ before: zId.optional(), user: zId.optional(), action: z.string().max(60).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
+  const f = z.object({ page: zPage, sort: z.enum(['when', 'who', 'action']).default('when'), dir: zDir, user: zId.optional(), action: z.string().max(60).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
   const base = `($1::date IS NULL OR a.created_at >= $1::date::timestamp AT TIME ZONE $3) AND ($2::date IS NULL OR a.created_at < ($2::date + 1)::timestamp AT TIME ZONE $3)
     AND ($4::text IS NULL OR a.detail::text ILIKE $4)`;
   const params = [from ?? null, to ?? null, config.timezone, f.q ? like(f.q) : null];
-  const [rows, combos] = await Promise.all([
-    many(
-      pool,
-      `SELECT a.id, a.action, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-        WHERE ${base} AND ($5::bigint IS NULL OR a.id < $5) AND ($6::bigint IS NULL OR a.user_id = $6) AND ($7::text[] IS NULL OR a.action = ANY ($7))
-        ORDER BY a.id DESC LIMIT 51`,
-      [...params, f.before ?? null, f.user ?? null, f.action === 'entry.correction' ? [f.action, OLD_NAME] : f.action ? [f.action] : null],
-    ),
+  const listed = `WHERE ${base} AND ($5::bigint IS NULL OR a.user_id = $5) AND ($6::text[] IS NULL OR a.action = ANY ($6))`;
+  const all = [...params, f.user ?? null, f.action === 'entry.correction' ? [f.action, OLD_NAME] : f.action ? [f.action] : null];
+  const order = f.sort === 'when' ? `ORDER BY a.id ${f.dir}` : orderBy([f.sort === 'who' ? 'lower(u.name)' : 'a.action'], f.dir, ['a.id']);
+  const [rows, count, combos] = await Promise.all([
+    many(pool, `SELECT a.id, a.action, a.detail, a.created_at, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ${listed} ${order} ${pageOf(f.page)}`, all),
+    one(pool, `SELECT count(*) AS total FROM audit_log a ${listed}`, all),
     many(pool, `SELECT DISTINCT a.user_id, a.action FROM audit_log a WHERE ${base}`, params),
   ]);
   for (const r of [...rows, ...combos]) if (r.action === OLD_NAME) r.action = 'entry.correction';
-  res.json({ items: rows.slice(0, 50), more: rows.length > 50, facets: facets(combos, { user: (r) => [r.user_id], action: (r) => [r.action] }, f) });
+  res.json({ items: rows, total: count!.total, facets: facets(combos, { user: (r) => [r.user_id], action: (r) => [r.action] }, f) });
 });
