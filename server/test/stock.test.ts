@@ -384,7 +384,7 @@ test('each filter offers only what fits the others', async () => {
 test('lists come in pages, and sorting covers the whole list, not just one page', async () => {
   const flip = <T>(a: T[]) => [...a].reverse();
   const lists: [string, Record<string, (r: any) => unknown>][] = [
-    ['/entries', { date: (r) => r.entry_date, price: (r) => (r.type === 'use' ? null : r.net_amount) }],
+    ['/entries', { date: (r) => r.entry_date, price: (r) => (r.type === 'use' ? null : r.net_amount), qty: (r) => r.net_qty }],
     ['/bills', { date: (r) => r.bill_date, amount: (r) => r.amount }],
     ['/audit', { when: (r) => r.id }],
   ];

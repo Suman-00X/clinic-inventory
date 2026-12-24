@@ -35,7 +35,7 @@ export default function ProductPage() {
       </div>
       <div className="kpis">
         <Link className="card kpi" href="/stock"><span className="muted">In stock</span><strong>{num(p.on_hand)} {p.unit}</strong></Link>
-        <Link className="card kpi" href={`/entries?material=${id}&type=purchase`}><span className="muted">Added</span><strong>{num(p.added)}</strong></Link>
+        <Link className="card kpi" href={`/entries?material=${id}&type=purchase&stocked=1`}><span className="muted">Added</span><strong>{num(p.added)}</strong></Link>
         <Link className="card kpi" href={`/entries?material=${id}&type=use`}><span className="muted">Taken out</span><strong>{num(p.used)}</strong></Link>
         <div className="card kpi"><span className="muted">Last price per {p.unit}</span><strong>{last ? money(last.price) : 'None'}</strong>{last && <span className="muted small">Lowest {money(Math.min(...prices))} · highest {money(Math.max(...prices))}</span>}</div>
       </div>

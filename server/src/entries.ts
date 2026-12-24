@@ -224,7 +224,7 @@ const zFilters = z.object({
   to: zDate.optional(),
   q: z.string().trim().max(60).optional(),
   page: zPage,
-  sort: z.enum(['date', 'price']).default('date'),
+  sort: z.enum(['date', 'price', 'qty']).default('date'),
   dir: zDir,
 }).refine(inOrder, ORDER_ERROR);
 
@@ -256,7 +256,7 @@ entriesRouter.get('/', async (req, res) => {
   if (f.material) add('e.material_id = ?', f.material);
   if (f.supplier) add('e.supplier_id = ?', f.supplier);
   // Newest first is written out so that it matches the index.
-  const order = f.sort === 'date' ? `ORDER BY e.entry_date ${f.dir}, e.serial ${f.dir}` : orderBy("CASE WHEN e.type <> 'use' THEN e.net_amount END", f.dir, ['e.entry_date', 'e.serial']);
+  const order = f.sort === 'date' ? `ORDER BY e.entry_date ${f.dir}, e.serial ${f.dir}` : orderBy(f.sort === 'qty' ? 'e.net_qty' : "CASE WHEN e.type <> 'use' THEN e.net_amount END", f.dir, ['e.entry_date', 'e.serial']);
   const [items, count, combos] = await Promise.all([
     many(pool, `${SELECT} WHERE ${where.join(' AND ')} ${order} ${pageOf(f.page)}`, params),
     one(pool, `SELECT count(*) AS total FROM entries e LEFT JOIN materials m ON m.id = e.material_id LEFT JOIN suppliers s ON s.id = e.supplier_id WHERE ${where.join(' AND ')}`, params),
