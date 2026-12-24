@@ -90,9 +90,9 @@ Choose **Take out** when something leaves the shelf. Tap the category and the pr
 Whoever adds a bill has already paid the supplier, so the clinic owes **that person**, not the supplier.
 
 - **Bills** shows what each person is owed. Click a person to see their bills.
-- The admin chooses **Pay back all** to settle everything for one person, or **Mark as paid back** for one bill. The payment mode, note and proof are optional.
+- The admin chooses **Pay all** to settle everything for one person, or **Mark paid** for one bill. The payment mode, note and proof are optional.
 - **Undo** takes it back if the wrong bill was marked.
-- The Dashboard shows the admin whom to pay back, and shows you what you are owed.
+- The red line on the Dashboard shows the admin the total to pay, and shows you what you are owed.
 
 ## Going back
 
@@ -124,14 +124,13 @@ Choose **Daily**, **Monthly**, **Quarterly** or **Yearly**, and use **‹ ›** 
 
 | Figure | Meaning |
 |---|---|
-| **Total expenses** | Everything on bills: products bought + other expenses |
-| **Products bought** | What was spent on products that go on the shelf |
+| **Amount to pay** (red) | What the admin still has to pay back. Everyone else sees **Amount owed to you** |
+| **Total expenses** | Products bought + other expenses, paid or not |
+| **Products bought** | Spent on products that go on the shelf |
 | **Other expenses** | Rent, repairs and anything else that never goes on the shelf |
 | **Paid back** | Money paid back to people in these dates |
-| **Times taken out** | How many times something left the shelf |
-| **Inventory value** | What the products on the shelf today cost you |
-| **Still to pay back** | What people are still owed today |
-| **Low stock** | Products to reorder today |
+| **Taken out** | How many times something left the shelf |
+| **Inventory value** | What the products on the shelf today cost |
 
 The **i** next to any figure explains it. Switch the chart between **Bars** and **Lines**. Click one colour of a bar to open only those transactions, or the space above it for all of them. On a phone, the first tap shows the numbers and the second opens them.
 
