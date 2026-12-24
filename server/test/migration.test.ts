@@ -73,5 +73,24 @@ test('old purchases, expenses, payments and stock entries become bills and uses,
   const rent = (await db.query('SELECT c.name, e.item FROM entries e JOIN categories c ON c.id = e.category_id WHERE serial = 8')).rows;
   assert.deepEqual(rent, [{ name: 'Rent & bills', item: 'Rent' }]);
   assert.deepEqual((await db.query(`SELECT permissions FROM users WHERE username = 'v'`)).rows[0].permissions, ['view', 'edit']);
+  await db.query(`INSERT INTO users (username, name, permissions, password_hash) VALUES ('n', 'N', '{purchase,use,pay,edit,alerts,export}', 'x')`);
+  await db.query('BEGIN');
+  await db.query(await sql('005_simpler_permissions_and_expense_items.sql'));
+  await db.query('COMMIT');
+  assert.deepEqual((await db.query(spent)).rows, before);
+  // Nobody but the admin ends up with all five.
+  assert.deepEqual((await db.query('SELECT permissions FROM users ORDER BY id')).rows.map((r) => r.permissions),
+    [['purchase', 'use', 'lists', 'alerts', 'export'], ['purchase', 'use', 'export'], ['lists'], ['purchase', 'use', 'alerts', 'export']]);
+  assert.deepEqual((await db.query('SELECT m.name, m.unit, e.qty FROM entries e JOIN materials m ON m.id = e.material_id WHERE serial = 8')).rows, [{ name: 'Rent', unit: null, qty: null }]);
+  assert.equal((await db.query(`SELECT 1 FROM entries WHERE type = 'purchase' AND material_id IS NULL`)).rowCount, 0);
+  const bill = `SELECT id::text, amount, due FROM bill_totals ORDER BY 1`;
+  const owed = (await db.query(bill)).rows;
+  await db.query('BEGIN');
+  await db.query(await sql('006_normalize_and_index.sql'));
+  await db.query('COMMIT');
+  assert.deepEqual([(await db.query(spent)).rows, (await db.query(bill)).rows], [before, owed]);
+  assert.equal((await db.query(`SELECT 1 FROM entries WHERE (bill_id IS NOT NULL) <> (type = 'purchase')`)).rowCount, 0);
+  await assert.rejects(db.query(`INSERT INTO entries (serial, group_id, type, entry_date, material_id, amount, net_amount, created_by) VALUES (999, gen_random_uuid(), 'purchase', '2026-01-01', 1, 1, 1, 1)`), /foreign key/);
+  await db.query('UPDATE entries SET net_amount = net_amount'); // allowed columns still work
   await assert.rejects(db.query('UPDATE entries SET amount = 1'), /permanent/);
 });
