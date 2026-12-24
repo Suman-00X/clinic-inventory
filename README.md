@@ -33,7 +33,7 @@ Sign in as `admin` / `demo-admin`, or `procurement`, `manager`, `accountant` or 
 ## Deploy: Render + Netlify
 
 1. **Render:** New → Blueprint → this repo. It reads `render.yaml` and asks for the secrets. Use the same region as the database.
-2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and deploy. The Render address is in `web/.env.production`; it is read at build time, so rebuild after changing it.
+2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and deploy. The Render address is in two files, `web/.env.production` and `web/netlify/edge-functions/api.js`; change both, then rebuild. On Netlify, the edge function carries all `/api` calls, so they don't detour through Netlify's US functions.
 
 ## Proofs and Cloudinary
 
