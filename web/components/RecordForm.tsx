@@ -9,8 +9,8 @@ export type FieldDef = {
 };
 
 /** A small add/edit form in a dialog, driven by a list of fields. */
-export default function RecordForm({ title, path, method, fields, record, onClose, onSaved }: {
-  title: string; path: string; method: 'POST' | 'PUT' | 'PATCH'; fields: FieldDef[]; record?: any; onClose: () => void; onSaved: () => void;
+export default function RecordForm({ title, path, method, fields, record, onClose, onSaved, toBody = (x) => x }: {
+  title: string; path: string; method: 'POST' | 'PUT' | 'PATCH'; fields: FieldDef[]; record?: any; onClose: () => void; onSaved: (saved: any) => void; toBody?: (v: Record<string, any>) => object;
 }) {
   const [v, setV] = useState<Record<string, any>>(() =>
     Object.fromEntries(fields.map((f) => [f.name, f.type === 'check' ? (record?.[f.name] ?? f.default ?? false) : String(record?.[f.name] ?? f.default ?? '')])));
@@ -24,8 +24,7 @@ export default function RecordForm({ title, path, method, fields, record, onClos
     try {
       // A blank password on an edit means "keep the current one".
       const body = Object.fromEntries(Object.entries(v).filter(([k, x]) => !(k === 'password' && x === '')));
-      await api(path, { method, body });
-      onSaved();
+      onSaved(await api(path, { method, body: toBody(body) }));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

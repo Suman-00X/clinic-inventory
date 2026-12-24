@@ -37,7 +37,7 @@ export default function AdjustModal({ entry, pricedByUser, onClose, onSaved }: {
     else if (a === null) msg = 'Enter a valid amount';
     else if (!q && !a) msg = hasQty ? (pricedByUser ? 'Enter a quantity, an amount, or both' : 'Enter a quantity') : 'Enter an amount';
     else if (sign < 0 && q > (entry.net_qty ?? 0)) msg = `A reversal can't exceed the remaining quantity (${num(entry.net_qty)} ${entry.unit})`;
-    else if (sign < 0 && a > entry.net_amount) msg = `A reversal can't exceed the remaining amount (${money(entry.net_amount)})`;
+    else if (pricedByUser && sign < 0 && a > entry.net_amount) msg = `A reversal can't exceed the remaining amount (${money(entry.net_amount)})`;
     else if (!reason.trim()) msg = 'A reason is required';
     setError(msg);
     if (!msg) setConfirming(true);
@@ -62,11 +62,11 @@ export default function AdjustModal({ entry, pricedByUser, onClose, onSaved }: {
     return (
       <Modal title={title} onClose={() => !busy && setConfirming(false)}>
         <div className="calc">
-          <div><span>Current net</span>{hasQty && <span>{num(entry.net_qty)} {entry.unit}</span>}<span>{money(entry.net_amount)}</span></div>
+          <div><span>Current net</span>{hasQty && <span>{num(entry.net_qty)} {entry.unit}</span>}{pricedByUser && <span>{money(entry.net_amount)}</span>}</div>
           <div><span>{kind === 'reversal' ? 'Reversal' : 'Correction'}: {reason}</span>
-            {hasQty && <span>{sign < 0 ? '−' : '+'}{num(q!)}</span>}<span>{pricedByUser ? `${sign < 0 ? '−' : '+'}${money(a!)}` : 'at cost'}</span></div>
+            {hasQty && <span>{sign < 0 ? '−' : '+'}{num(q!)}</span>}{pricedByUser && <span>{sign < 0 ? '−' : '+'}{money(a!)}</span>}</div>
           <div className="total"><span>New net</span>{hasQty && <span>{num(entry.net_qty + sign * q!)} {entry.unit}</span>}
-            <span>{pricedByUser ? money(entry.net_amount + sign * a!) : 'at cost'}</span></div>
+            {pricedByUser && <span>{money(entry.net_amount + sign * a!)}</span>}</div>
         </div>
         <p className="note">This is permanent and can't be edited or deleted. It counts in today's reports; earlier periods stay as they are.</p>
         <div className="actions">

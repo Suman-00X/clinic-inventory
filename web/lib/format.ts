@@ -1,13 +1,20 @@
-export type EntryType = 'opening' | 'purchase' | 'issue' | 'wastage' | 'count_in' | 'count_out' | 'expense' | 'payment';
-
-export const TYPE_LABEL: Record<EntryType, string> = {
-  opening: 'Opening stock', purchase: 'Purchase', issue: 'Issue', wastage: 'Wastage',
-  count_in: 'Count: surplus', count_out: 'Count: shortage', expense: 'Expense', payment: 'Supplier payment',
-};
+/** What an entry is: added, or the reason it was taken out. */
+export const kindOf = (e: any): string => (e.type === 'purchase' ? 'Added' : e.type === 'use' ? e.reason : e.type === 'opening' ? 'Opening stock' : 'Count surplus');
+export const nameOf = (e: any): string => e.material ?? e.item ?? e.category;
+/** Only what was bought has a price. */
+export const isPriced = (e: any) => e.type === 'purchase' || e.type === 'opening';
 export const MODES = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', card: 'Card', cheque: 'Cheque' } as const;
-export const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin', procurement: 'Procurement in-charge', manager: 'Manager', accountant: 'Accountant', viewer: 'User (read only)',
-};
+export const PERMISSIONS: [string, string, string][] = [
+  ['admin', 'Admin', 'Everything, including users and the audit log'],
+  ['purchase', 'Add', 'Add products and other costs, with new categories, products and suppliers'],
+  ['use', 'Use', 'Take products out: used, wastage and other reasons'],
+  ['pay', 'Pay bills', 'Mark bills as paid'],
+  ['lists', 'Lists', 'See and edit the Products and Suppliers tabs'],
+  ['alerts', 'Price alerts', 'See the Price alerts tab'],
+  ['export', 'Export', 'Download CSV files'],
+];
+export const accessLabel = (p: string[]) =>
+  p.includes('admin') ? 'Admin' : p.includes('purchase') && p.includes('use') ? 'Manager' : p.includes('purchase') ? 'Can add' : p.includes('use') ? 'Can use' : p.length ? 'Custom' : 'Read only';
 
 export const money = (paise: number) =>
   `${paise < 0 ? '−' : ''}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;

@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 
-export type Session = { user: { id: number; name: string; username: string; role: string }; can: Record<string, boolean> };
+export type Session = { user: { id: number; name: string; username: string; permissions: string[] }; can: Record<string, boolean> };
 const Ctx = createContext<Session | null>(null);
 export const useSession = () => useContext(Ctx)!;
 
