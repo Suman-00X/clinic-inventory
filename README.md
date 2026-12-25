@@ -33,7 +33,9 @@ Sign in as `admin` / `demo-admin`, or `purchaser`, `user`, `manager` or `viewer`
 ## Deploy: Render + Netlify
 
 1. **Render:** New → Blueprint → this repo. It reads `render.yaml` and asks for the secrets. Use the same region as the database.
-2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and deploy. The Render address is in two files, `web/.env.production` and `web/netlify/edge-functions/api.js`; change both, then rebuild. On Netlify, the edge function carries all `/api` calls, so they don't detour through Netlify's US functions.
+2. **Netlify:** import the repo, leave the base directory empty, set the package directory to `web`, and deploy. The Render address is in three files, `web/.env.production`, `web/netlify/edge-functions/api.js` and `web/netlify/functions/keep-awake.mjs`; change all three, then rebuild. On Netlify, the edge function carries all `/api` calls, so they don't detour through Netlify's US functions.
+
+   Render's free plan sleeps after 15 minutes without a request, so the scheduled function `keep-awake` calls `/api/health` every 5 minutes. It runs only on the published deploy; its log is in Netlify under Functions. Awake all month uses up to 744 of Render's 750 free hours, so don't run a second free service in the same Render workspace: past 750, Render stops them all until the next month.
 
 ## Proofs and Cloudinary
 
